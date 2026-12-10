@@ -38,14 +38,7 @@ export const viewForPlace: Record<PlaceId, ViewId> = {
 export interface Route {
   from: PlaceId;
   to: PlaceId;
-  mode: "flight" | "road";
 }
-
-export const flights: Route[] = [
-  { from: "auckland", to: "sydney", mode: "flight" },
-  { from: "sydney", to: "auckland", mode: "flight" },
-  { from: "auckland", to: "sydney", mode: "flight" },
-];
 
 export type SectionId = "experience" | "projects" | "education" | "leadership";
 
@@ -55,11 +48,6 @@ export const sections: { id: SectionId; title: string }[] = [
   { id: "education", title: "Education" },
   { id: "leadership", title: "Leadership & volunteering" },
 ];
-
-export interface Fact {
-  label: string;
-  text: string;
-}
 
 export interface Grade {
   grade: string;
@@ -72,18 +60,32 @@ export interface Stat {
   grades?: { caption: string; rows: Grade[] };
 }
 
+export interface Photo {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+}
+
+export interface ListEntry {
+  title: string;
+  detail?: string;
+}
+
 export interface Item {
   id: string;
   section: SectionId;
-  tier: "headline" | "minor";
   title: string;
   role?: string;
   when: string;
+  current?: boolean;
   place: PlaceId;
   summary: string;
-  facts: Fact[];
+  story: string[];
+  list?: ListEntry[];
   stat?: Stat;
   link?: { label: string; href: string };
+  photos?: Photo[];
   route?: Route;
 }
 
@@ -91,161 +93,145 @@ export const items: Item[] = [
   {
     id: "consultant",
     section: "experience",
-    tier: "headline",
     title: "Commercial & Infrastructure",
     role: "Undergraduate Consultant (Technology)",
     when: "May 2026 – now",
+    current: true,
     place: "sydney",
     summary: "Co-leading full-stack software development projects for internal and commercial use.",
-    facts: [
-      { label: "Architecture", text: "Responsible for making and implementing major architectural decisions" },
-      {
-        label: "Across",
-        text: "Application design, version control, CI/CD, cloud infrastructure, security, DevOps, data management and documentation",
-      },
-    ],
-  },
-  {
-    id: "m2x",
-    section: "experience",
-    tier: "headline",
-    title: "M2X Group",
-    role: "Software Engineer Intern",
-    when: "Nov 2024 – Feb 2025",
-    place: "auckland",
-    summary: "Delivered two projects in M2X's production web codebase.",
-    facts: [
-      { label: "AI image recognition", text: "A service invoked by production webhooks, with a web interface for client-specific prompts" },
-      { label: "Cloud Run migration", text: "Scripted the move from v1 to v2 across webhooks and Pub/Sub services" },
+    story: [
+      "Responsible for making and implementing major architectural decisions across application design, version control, CI/CD, cloud infrastructure, security, DevOps, data management and documentation.",
     ],
   },
   {
     id: "tutor",
     section: "experience",
-    tier: "minor",
     title: "St John's College",
     role: "Academic Tutor",
     when: "Aug 2025 – now",
+    current: true,
     place: "sydney",
-    summary: "Tutoring a range of university-level subjects.",
-    facts: [
-      { label: "INFO1113", text: "Object-Oriented Programming in Java" },
-      { label: "ELEC1601", text: "Introduction to Computer Systems" },
-      { label: "BUSS1040", text: "Economics for Business Decision Making" },
-      { label: "BUSS1030", text: "Accounting for Business Decision Making" },
-      { label: "FINC2011", text: "Corporate Finance I" },
+    summary: "Tutoring STEM and Commerce subjects.",
+    story: [],
+    list: [
+      { title: "INFO1113", detail: "Object Oriented Programming in Java" },
+      { title: "ELEC1601", detail: "Introduction to Computer Systems" },
+      { title: "BUSS1040", detail: "Economics for Business Decision Making" },
+      { title: "BUSS1030", detail: "Accounting for Business Decision Making" },
+      { title: "FINC2011", detail: "Corporate Finance I" },
     ],
+  },
+  {
+    id: "m2x",
+    section: "experience",
+    title: "M2X Group",
+    role: "Software Engineer Intern",
+    when: "Nov 2024 – Feb 2025",
+    place: "auckland",
+    summary: "Delivered two major intern projects across M2X's web codebase.",
+    story: [
+      "Built and integrated an AI image recognition service invoked via webhooks, with a web interface for client-specific prompt configuration.",
+      "Migrated Cloud Run functions from v1 to v2, writing scripts to automate the code changes across webhooks and Pub/Sub services.",
+    ],
+  },
+  {
+    id: "landscaping",
+    section: "experience",
+    title: "Humphrey's Landscaping",
+    role: "Labourer",
+    when: "Dec 2025 – Feb 2026",
+    place: "auckland",
+    summary: "Worked as a labourer over the summer holiday.",
+    story: [],
   },
   {
     id: "berries",
     section: "experience",
-    tier: "minor",
     title: "Berry business",
     role: "With my siblings",
     when: "Summers 2018 – 2023",
     place: "auckland",
     summary: "Ran a profitable business with my siblings.",
-    facts: [
-      { label: "Source", text: "Berries from the Waikato" },
-      { label: "Shop", text: "Sold out of our garage in Auckland" },
-      { label: "Run", text: "Six summers in a row" },
-    ],
-    route: { from: "waikato", to: "auckland", mode: "road" },
-  },
-  {
-    id: "landscaping",
-    section: "experience",
-    tier: "minor",
-    title: "Humphrey's Landscaping",
-    role: "Labourer",
-    when: "Dec 2025 – Feb 2026",
-    place: "auckland",
-    summary: "A summer of hard physical work.",
-    facts: [{ label: "Work", text: "Labouring through the uni summer break" }],
+    story: ["Six summers importing berries from the Waikato to Auckland and selling them out of our garage."],
+    route: { from: "waikato", to: "auckland" },
   },
   {
     id: "mg-capital",
     section: "projects",
-    tier: "headline",
     title: "MG Capital",
     role: "Quant research platform and fund",
     when: "Now",
     place: "sydney",
-    summary: "Four factor strategies across the ASX 200 guide a real fund I co-run with a friend.",
-    facts: [
-      { label: "Signals", text: "Momentum, mean reversion, quality + value and FinBERT sentiment, combined into one ranking" },
-      { label: "Automation", text: "Runs daily after market close on GitHub Actions" },
-      { label: "Fund", text: "Tracks real NAV and investor units, with a public investor portal" },
-      { label: "Stack", text: "FastAPI, pandas, Supabase and Vue 3" },
+    summary: "A personal investment fund co-run with a friend, backed by a full-stack quant research platform I built from scratch.",
+    story: [
+      "Four independent factor strategies across the ASX 200 (momentum, mean reversion, quality + value, and FinBERT news sentiment) update automatically each day after market close, and combine into one ranking that guides real capital allocation decisions.",
+      "The fund tracker manages real NAV, investor units and holdings, with a public investor portal for outside investors. Next up is a backtesting engine, then an ML layer to learn the factor weights.",
     ],
     link: { label: "Visit the site", href: "https://mg-capital.vercel.app" },
   },
   {
     id: "animation-engine",
     section: "projects",
-    tier: "headline",
     title: "Multithreaded animation engine",
     role: "C · systems programming",
     when: "Semester 1, 2026",
     place: "sydney",
-    summary: "A thread-pool server that builds animations for remote clients.",
-    facts: [
-      { label: "Concurrency", text: "Worker threads pull jobs from a mutex-guarded queue" },
-      { label: "IPC", text: "Clients connect over named pipes with a custom RPC protocol" },
-      { label: "Memory", text: "A 2D animation library with manual memory management" },
+    summary: "A 2D animation library in C, and a multithreaded server that builds animations for remote clients.",
+    story: [
+      "Built for COMP2017, one of my favourite subjects at uni so far. I wrote the library from scratch: canvases, sprites and layered animations. With no garbage collector to fall back on, it taught me to track every allocation carefully and think hard about memory and ownership.",
+      "The server was the part I enjoyed most. A pool of worker threads pulls jobs from a mutex-guarded queue, while clients connect over named pipes using a custom RPC protocol I designed. Getting the concurrency right was really challenging but rewarding, and it's what made me want to keep working with systems programming.",
     ],
     link: { label: "Code on GitHub", href: "https://github.com/WillMandeno/animate-engine" },
   },
   {
     id: "sclub",
     section: "projects",
-    tier: "minor",
     title: "SClub website",
     role: "Full-stack web app",
     when: "Summer 2025/26",
     place: "sydney",
-    summary: "An events platform for St John's College, built solo.",
-    facts: [
-      { label: "Features", text: "Event creation with an admin approval process" },
-      { label: "Stack", text: "FastAPI, Postgres, Vue and Docker" },
+    summary: "A full-stack web app for the St John's College Student Club, built single-handedly.",
+    story: [
+      "With a busy social calendar for around 300 students, events were spread across group chats and platforms, so I built one central place where any student could create and manage them.",
+      "The requirements evolved as I went. The House President asked for pending events and admin roles, which taught me to respond quickly to feedback and write flexible, maintainable code.",
     ],
     link: { label: "Code on GitHub", href: "https://github.com/WillMandeno/SClubWebsite" },
   },
   {
     id: "inkball",
     section: "projects",
-    tier: "minor",
     title: "Inkball",
     role: "Java · object-oriented design",
     when: "Semester 2, 2024",
     place: "sydney",
-    summary: "A 2D game built around clean abstractions and interfaces.",
-    facts: [
-      { label: "Concepts", text: "Generics, interfaces, inheritance and lambdas" },
-      { label: "Build", text: "Gradle" },
+    summary: "A 2D game in Java, built for INFO1113.",
+    story: [
+      "The focus was on applying object-oriented paradigms (generics, interfaces, inheritance, abstract classes and lambdas) to design a clean, modular system rather than simply producing a working game.",
+      "It strengthened my understanding of writing maintainable, extensible code, while significantly improving my Java.",
     ],
     link: { label: "Code on GitHub", href: "https://github.com/WillMandeno/Inkball" },
   },
   {
     id: "usyd",
     section: "education",
-    tier: "headline",
     title: "University of Sydney",
     role: "BE (Hons) / BCom · Software Engineering and Finance",
     when: "2024 – 2028",
     place: "sydney",
-    summary: "The Chancellor's Award three years running.",
-    stat: { label: "WAM", value: "88.36" },
-    facts: [
-      { label: "Chancellor's Award", text: "2024, 2025 and 2026" },
-      { label: "Prizes", text: "Dean's List, Meurer Prize, Thomas Lynch Scholarship" },
-      { label: "Program", text: "Dalyell Scholar" },
+    summary: "Third year, specialising in Software Engineering and Finance.",
+    stat: { label: "WAM", value: "88%" },
+    story: [],
+    list: [
+      { title: "Chancellor's Award Scholarship" },
+      { title: "Meurer Prize for Excellence in First Year", detail: "2024" },
+      { title: "Dean's List for Academic Excellence", detail: "2024 & 2025" },
+      { title: "Thomas Lynch Scholarship", detail: "2026" },
+      { title: "Dalyell Scholar" },
     ],
   },
   {
     id: "kings",
     section: "education",
-    tier: "headline",
     title: "King's College",
     role: "Secondary school",
     when: "2019 – 2023",
@@ -257,63 +243,63 @@ export const items: Item[] = [
       grades: {
         caption: "Cambridge A Levels",
         rows: [
-        { grade: "A*", subject: "Mathematics" },
-        { grade: "A*", subject: "Physics" },
-        { grade: "A*", subject: "Computer Science" },
-        { grade: "A*", subject: "Accounting" },
-        { grade: "A", subject: "Further Mathematics" },
+          { grade: "A*", subject: "Mathematics" },
+          { grade: "A*", subject: "Physics" },
+          { grade: "A*", subject: "Computer Science" },
+          { grade: "A*", subject: "Accounting" },
+          { grade: "A", subject: "Further Mathematics" },
         ],
       },
     },
-    facts: [
-      { label: "NZQA Scholarships", text: "Calculus and Physics" },
-      { label: "Accounting", text: "First in 2021, 2022 and 2023" },
-      { label: "Leadership", text: "Senior Prefect and Head of Culture" },
-      { label: "Duke of Edinburgh", text: "Gold Award" },
+    story: [],
+    list: [
+      { title: "NZQA Scholarships in Calculus & Physics", detail: "2023" },
+      { title: "First in Accounting", detail: "2021, 2022 & 2023" },
+      { title: "Headmaster's Prize for Service", detail: "2023" },
+      { title: "Senior Prefect", detail: "2023" },
+      { title: "Head of Culture", detail: "2023" },
+      { title: "Deputy Head of House", detail: "2023" },
+      { title: "Duke of Edinburgh Bronze, Silver, Gold", detail: "2020 – 2022" },
     ],
   },
   {
     id: "external-affairs",
     section: "leadership",
-    tier: "minor",
     title: "St John's College",
     role: "External Affairs Secretary",
     when: "2026",
     place: "sydney",
-    summary: "Running the college's careers networking evening and Anzac Day events.",
-    facts: [
-      { label: "Careers evening", text: "Representatives from every industry speaking and networking with students" },
-      { label: "House Committee", text: "Part of large general decisions for the college" },
+    summary: "Coordinating the college's careers networking evening and Anzac Day events.",
+    story: [
+      "The careers evening brings in representatives from every industry to speak and network with students. As a member of the House Committee, I also take part in large general decisions for the college.",
     ],
   },
   {
     id: "jp-morgan",
     section: "leadership",
-    tier: "minor",
     title: "JP Morgan Investment Banking Case Competition",
     role: "With two friends",
     when: "2025",
     place: "sydney",
     summary: "A strategic advisory proposal for Endeavour Group.",
-    facts: [
-      { label: "Client", text: "Endeavour Group" },
-      { label: "Analysis", text: "Financial modelling and valuation" },
-    ],
+    story: ["Competed with two friends, conducting the financial modelling and valuation analysis behind our proposal."],
   },
   {
     id: "huay-tong",
     section: "leadership",
-    tier: "minor",
     title: "Huay Tong, northern Thailand",
     role: "Volunteer construction",
     when: "Jul 2025",
     place: "huayTong",
-    summary: "Helped build a concrete water tank for a rural village's farms.",
-    facts: [
-      { label: "By hand", text: "No power tools: rebar, formwork and concrete mixed by hand" },
-      { label: "Team", text: "Worked alongside a local builder, Takae" },
-      { label: "Progress", text: "Finished the base and the first wall layer in five days" },
+    summary: "Volunteered with a small group of friends to help build a concrete water tank for the village's farms.",
+    story: [
+      "Over five days we completed the entire base and one of the two wall layers. With no power tools, it was all by hand: mixing concrete, bending and tying rebar, and preparing formwork in the heat.",
+      "Instructions were often brief due to a language barrier, so much of the learning came from watching and working closely alongside a local builder, Takae. Despite having little in a material sense, everyone was welcoming and constantly smiling. Grounding and deeply rewarding.",
     ],
-    route: { from: "sydney", to: "huayTong", mode: "flight" },
+    photos: [
+      { src: "/images/huay-tong/building.webp", alt: "Volunteers tying rebar for the tank walls under a shade cloth", width: 360, height: 480 },
+      { src: "/images/huay-tong/tank.webp", alt: "A finished concrete water tank, full of water", width: 360, height: 480 },
+      { src: "/images/huay-tong/team.webp", alt: "The volunteer team with locals in front of the village greenhouses", width: 1024, height: 768 },
+    ],
   },
 ];

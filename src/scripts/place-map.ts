@@ -1,5 +1,5 @@
 import { geoMercator, geoPath, type GeoProjection } from "d3-geo";
-import { flights, places, views, type LonLat, type PlaceId, type Route, type ViewId } from "../data/portfolio";
+import { places, views, type LonLat, type PlaceId, type Route, type ViewId } from "../data/portfolio";
 
 const DOT_SPACING = 7;
 const DOT_RADIUS = 1.4;
@@ -18,7 +18,6 @@ export type Extent = [[number, number], [number, number]];
 
 export interface MapScene {
   camera: Camera;
-  flightProgress: number;
   route?: Route;
   focus?: PlaceId;
   hover?: PlaceId;
@@ -27,7 +26,6 @@ export interface MapScene {
 interface Palette {
   dot: string;
   route: string;
-  routeTrail: string;
   label: string;
   pin: string;
 }
@@ -35,7 +33,7 @@ interface Palette {
 function readPalette(el: HTMLElement): Palette {
   const css = getComputedStyle(el);
   const v = (name: string) => css.getPropertyValue(name).trim();
-  return { dot: v("--map-dot"), route: v("--map-route"), routeTrail: v("--map-route-trail"), label: v("--map-label"), pin: v("--map-pin") };
+  return { dot: v("--map-dot"), route: v("--map-route"), label: v("--map-label"), pin: v("--map-pin") };
 }
 
 export function blendCameras(a: Camera, b: Camera, t: number): Camera {
@@ -44,14 +42,6 @@ export function blendCameras(a: Camera, b: Camera, t: number): Camera {
     center: [a.center[0] + (b.center[0] - a.center[0]) * eased, a.center[1] + (b.center[1] - a.center[1]) * eased],
     scale: a.scale * Math.pow(b.scale / a.scale, eased),
   };
-}
-
-function arcPoint(from: [number, number], to: [number, number], t: number, lift: number): [number, number] {
-  const dx = to[0] - from[0];
-  const dy = to[1] - from[1];
-  const control: [number, number] = [(from[0] + to[0]) / 2 + dy * lift, (from[1] + to[1]) / 2 - dx * lift];
-  const u = 1 - t;
-  return [u * u * from[0] + 2 * u * t * control[0] + t * t * to[0], u * u * from[1] + 2 * u * t * control[1] + t * t * to[1]];
 }
 
 export class PlaceMap {
@@ -98,8 +88,7 @@ export class PlaceMap {
     this.projection = geoMercator().center(scene.camera.center).scale(scene.camera.scale).translate([this.width / 2, this.height / 2]);
     this.ctx.clearRect(0, 0, this.width, this.height);
     this.drawLandDots();
-    flights.forEach((flight, i) => this.drawRoute(flight, Math.min(1, Math.max(0, scene.flightProgress - i)), true));
-    if (scene.route) this.drawRoute(scene.route, 1, false);
+    if (scene.route) this.drawRoute(scene.route);
     this.drawPins(scene);
   }
 
@@ -130,24 +119,18 @@ export class PlaceMap {
     this.ctx.fill();
   }
 
-  private drawRoute(route: Route, progress: number, settles: boolean): void {
-    if (progress <= 0) return;
+  private drawRoute(route: Route): void {
     const from = this.project(route.from);
     const to = this.project(route.to);
     const ctx = this.ctx;
     ctx.save();
-    ctx.strokeStyle = settles && progress >= 1 ? this.palette.routeTrail : this.palette.route;
+    ctx.strokeStyle = this.palette.route;
     ctx.lineWidth = 1.75;
     ctx.lineCap = "round";
-    if (route.mode === "road") ctx.setLineDash([3, 5]);
-    const lift = route.mode === "flight" ? 0.18 : 0;
-    const steps = 64;
+    ctx.setLineDash([3, 5]);
     ctx.beginPath();
     ctx.moveTo(from[0], from[1]);
-    for (let s = 1; s <= Math.ceil(steps * progress); s++) {
-      const [x, y] = arcPoint(from, to, Math.min(progress, s / steps), lift);
-      ctx.lineTo(x, y);
-    }
+    ctx.lineTo(to[0], to[1]);
     ctx.stroke();
     ctx.restore();
   }

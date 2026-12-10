@@ -1,8 +1,7 @@
-import { flights, items, places, viewForPlace, type Item, type Stat, type ViewId } from "../data/portfolio";
+import { items, places, viewForPlace, type Item, type ListEntry, type Photo, type Stat, type ViewId } from "../data/portfolio";
 import { PlaceMap, blendCameras, type Camera, type Extent, type LandShape } from "./place-map";
 
 const FLY_MS = 900;
-const INTRO_MS = 2400;
 const CALLOUT_GAP = 88;
 const EDGE = 20;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -11,7 +10,6 @@ const wideLayout = window.matchMedia("(min-width: 900px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export interface PortfolioMapElements {
-  frame: HTMLElement;
   canvas: HTMLCanvasElement;
   callouts: HTMLElement;
   feature: HTMLElement;
@@ -46,11 +44,18 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return el;
 }
 
-function factList(item: Item): HTMLElement {
-  const list = element("dl", "facts");
-  for (const fact of item.facts) {
-    const row = element("div", "fact");
-    row.append(element("dt", "", fact.label), element("dd", "", fact.text));
+function storyBlock(item: Item): HTMLElement {
+  const block = element("div", "story");
+  block.append(...item.story.map((paragraph) => element("p", "", paragraph)));
+  return block;
+}
+
+function entryList(entries: ListEntry[]): HTMLElement {
+  const list = element("ul", "entries");
+  for (const { title, detail } of entries) {
+    const row = element("li", "");
+    row.append(element("span", "entry-title", title));
+    if (detail) row.append(element("span", "entry-detail", detail));
     list.append(row);
   }
   return list;
@@ -74,12 +79,36 @@ function statBlock(stat: Stat): HTMLElement {
   return block;
 }
 
+function photoStrip(photos: Photo[]): HTMLElement {
+  const strip = element("div", "photos");
+  for (const { src, alt, width, height } of photos) {
+    const img = element("img", "");
+    Object.assign(img, { src, alt, width, height, loading: "lazy", decoding: "async" });
+    strip.append(img);
+  }
+  return strip;
+}
+
+function externalArrow(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "link-arrow");
+  svg.setAttribute("viewBox", "0 0 12 12");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", "M2.5 9.5 L9.5 2.5 M4 2.5 H9.5 V8");
+  svg.append(path);
+  return svg;
+}
+
 function featureContent(item: Item | undefined): HTMLElement[] {
   if (!item) return [element("p", "feature-meta", "Where it happened"), element("p", "feature-title", "Pick anything on the left.")];
-  const content: HTMLElement[] = [element("p", "feature-summary", item.summary), factList(item)];
+  const content: HTMLElement[] = [element("p", "feature-summary", item.summary), storyBlock(item)];
+  if (item.list) content.push(entryList(item.list));
   if (item.stat) content.unshift(statBlock(item.stat));
+  if (item.photos) content.unshift(photoStrip(item.photos));
   if (item.link) {
-    const link = element("a", "feature-link", `${item.link.label} ↗`);
+    const link = element("a", "feature-link", item.link.label);
+    link.append(externalArrow());
     link.href = item.link.href;
     link.target = "_blank";
     link.rel = "noopener";
@@ -114,13 +143,12 @@ function leaderLine(pin: [number, number], card: HTMLElement, side: 1 | -1): SVG
   return svg;
 }
 
-export function startPortfolioMap({ frame, canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
+export function startPortfolioMap({ canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
   const map = new PlaceMap(canvas, land);
   const itemsById = new Map(items.map((item) => [item.id, item]));
   let camera: Camera;
   let selected: Item | undefined;
   let hover: Item | undefined;
-  let flightProgress = 0;
   let cancelFlight = () => {};
 
   const fullExtent = (): Extent => [[EDGE * 2, EDGE * 2], [map.width - EDGE * 2, map.height - EDGE * 2]];
@@ -131,7 +159,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     selected ? map.cameraFor(viewForPlace[selected.place], focusExtent()) : map.cameraFor("overview", fullExtent());
 
   const render = () =>
-    map.render({ camera, flightProgress, route: selected?.route, focus: selected?.place, hover: hover?.place });
+    map.render({ camera, route: selected?.route, focus: selected?.place, hover: hover?.place });
 
   const hideCallouts = () => {
     callouts.classList.remove("is-visible");
@@ -246,16 +274,4 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     { threshold: 0.6 },
   );
   sections.forEach((section) => sectionWatcher.observe(section));
-
-  new IntersectionObserver(
-    (entries, observer) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      observer.disconnect();
-      tween(INTRO_MS, (t) => {
-        flightProgress = t * flights.length;
-        render();
-      });
-    },
-    { threshold: 0.35 },
-  ).observe(frame);
 }

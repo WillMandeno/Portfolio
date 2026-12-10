@@ -38,20 +38,27 @@ const land = JSON.stringify(regionalLand());
 
     <main class="portfolio">
       <div class="sections">
-        {sections.map((section, sectionIndex) => (
+        {sections.map((section) => (
           <section class="section-block snap-block" data-section={section.id} aria-labelledby={`section-${section.id}`}>
-            <p class="section-label">{String(sectionIndex + 1).padStart(2, "0")} / {section.title}</p>
             <h2 id={`section-${section.id}`}>{section.title}.</h2>
             <ul class="items">
               {items.filter((item) => item.section === section.id).map((item, itemIndex) => (
-                <li class="item" data-tier={item.tier}>
+                <li class="item">
                   <button class="item-trigger" type="button" data-item={item.id} aria-expanded="false" aria-controls={`details-${item.id}`}>
                     <span class="item-index">{String(itemIndex + 1).padStart(2, "0")}</span>
                     <span class="item-title">{item.title}</span>
+                    {item.current && <span class="current-dot" role="img" aria-label="Current" title="Current"></span>}
                     <span class="item-meta">{item.when} · {places[item.place].name}</span>
                   </button>
                   <div class="item-details" id={`details-${item.id}`}>
                     <div class="item-more">
+                      {item.photos && (
+                        <div class="photos">
+                          {item.photos.map((photo) => (
+                            <img src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+                          ))}
+                        </div>
+                      )}
                       {item.role && <p class="item-role">{item.role}</p>}
                       {item.stat && (
                         <div class="stat">
@@ -70,11 +77,16 @@ const land = JSON.stringify(regionalLand());
                         </div>
                       )}
                       <p>{item.summary}</p>
-                      <dl class="facts">
-                        {item.facts.map((fact) => (
-                          <div class="fact"><dt>{fact.label}</dt><dd>{fact.text}</dd></div>
-                        ))}
-                      </dl>
+                      <div class="story">
+                        {item.story.map((paragraph) => <p>{paragraph}</p>)}
+                      </div>
+                      {item.list && (
+                        <ul class="entries">
+                          {item.list.map(({ title, detail }) => (
+                            <li><span class="entry-title">{title}</span>{detail && <span class="entry-detail">{detail}</span>}</li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                     {item.link && <a href={item.link.href}>{item.link.label} →</a>}
                   </div>
@@ -120,7 +132,6 @@ const land = JSON.stringify(regionalLand());
       };
 
       startPortfolioMap({
-        frame: byId("map-frame"),
         canvas: byId<HTMLCanvasElement>("place-map"),
         callouts: byId("callouts"),
         feature: byId("map-feature"),
