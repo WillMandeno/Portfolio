@@ -441,10 +441,10 @@ a:focus-visible {
   .map-feature {
     display: block;
     position: absolute;
-    left: clamp(1.5rem, 2.5vw, 2.5rem);
-    right: clamp(1.5rem, 2.5vw, 2.5rem);
+    left: 0;
+    right: 0;
     bottom: 0;
-    padding: 4rem 0 clamp(1.5rem, 3svh, 2.5rem);
+    padding: 4rem clamp(2rem, 3vw, 3rem) clamp(1.5rem, 3svh, 2.5rem);
     background: linear-gradient(to bottom, transparent, var(--panel) 3.5rem);
     opacity: 0;
     transform: translateY(8px);
