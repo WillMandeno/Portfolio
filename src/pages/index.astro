@@ -1,0 +1,135 @@
+---
+import "../styles/global.css";
+import { items, places, sections } from "../data/portfolio";
+import { regionalLand } from "../lib/regional-land";
+
+const links = [
+  { label: "Email", href: "mailto:willmandeno@gmail.com", text: "willmandeno@gmail.com" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/will-mandeno-671274273", text: "in/will-mandeno" },
+  { label: "GitHub", href: "https://github.com/WillMandeno", text: "WillMandeno" },
+];
+
+const land = JSON.stringify(regionalLand());
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Will Mandeno</title>
+    <meta
+      name="description"
+      content="Will Mandeno: Software Engineering and Finance student at the University of Sydney, building quant research tools, systems software and full-stack apps."
+    />
+    <meta name="color-scheme" content="dark" />
+    <script is:inline>document.documentElement.classList.add("js");</script>
+  </head>
+  <body>
+    <header class="hero snap-block">
+      <p class="eyebrow">Auckland → Sydney</p>
+      <h1>Will Mandeno</h1>
+      <p class="lede">Software Engineering and Finance at the University of Sydney.</p>
+      <ul class="links">
+        {links.map((link) => (
+          <li><span>{link.label}</span><a href={link.href}>{link.text}</a></li>
+        ))}
+      </ul>
+    </header>
+
+    <main class="portfolio">
+      <div class="sections">
+        {sections.map((section, sectionIndex) => (
+          <section class="section-block snap-block" data-section={section.id} aria-labelledby={`section-${section.id}`}>
+            <p class="section-label">{String(sectionIndex + 1).padStart(2, "0")} / {section.title}</p>
+            <h2 id={`section-${section.id}`}>{section.title}.</h2>
+            <ul class="items">
+              {items.filter((item) => item.section === section.id).map((item, itemIndex) => (
+                <li class="item" data-tier={item.tier}>
+                  <button class="item-trigger" type="button" data-item={item.id} aria-expanded="false" aria-controls={`details-${item.id}`}>
+                    <span class="item-index">{String(itemIndex + 1).padStart(2, "0")}</span>
+                    <span class="item-title">{item.title}</span>
+                    <span class="item-meta">{item.when} · {places[item.place].name}</span>
+                  </button>
+                  <div class="item-details" id={`details-${item.id}`}>
+                    <div class="item-more">
+                      {item.role && <p class="item-role">{item.role}</p>}
+                      {item.stat && (
+                        <div class="stat">
+                          <p class="stat-label">{item.stat.label}</p>
+                          <p class="stat-value">{item.stat.value}</p>
+                          {item.stat.grades && (
+                            <table class="grades">
+                              <caption class="grades-caption">{item.stat.grades.caption}</caption>
+                              <tbody>
+                                {item.stat.grades.rows.map(({ grade, subject }) => (
+                                  <tr><td class="grade-subject">{subject}</td><td class="grade-mark">{grade}</td></tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
+                        </div>
+                      )}
+                      <p>{item.summary}</p>
+                      <dl class="facts">
+                        {item.facts.map((fact) => (
+                          <div class="fact"><dt>{fact.label}</dt><dd>{fact.text}</dd></div>
+                        ))}
+                      </dl>
+                    </div>
+                    {item.link && <a href={item.link.href}>{item.link.label} →</a>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      <div class="map-panel">
+        <div class="map-frame" id="map-frame">
+          <canvas id="place-map" aria-hidden="true"></canvas>
+          <div class="callouts" id="callouts"></div>
+          <div class="map-feature" id="map-feature" aria-live="polite">
+            <p class="feature-meta">Where it happened</p>
+            <p class="feature-title">Pick anything on the left.</p>
+          </div>
+          <button class="map-reset" id="map-reset" type="button" hidden>Back to overview</button>
+          <p class="map-hint" aria-hidden="true">Tap anything below to see where it happened</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="contact snap-block">
+      <h2>Let's talk.</h2>
+      <ul class="links">
+        {links.map((link) => (
+          <li><span>{link.label}</span><a href={link.href}>{link.text}</a></li>
+        ))}
+      </ul>
+    </footer>
+
+    <script type="application/json" id="land-data" set:html={land} />
+    <script>
+      import { startPortfolioMap } from "../scripts/portfolio-map";
+      import { scrollOneBlockPerGesture } from "../scripts/section-scroll";
+
+      const byId = <T extends HTMLElement>(id: string) => {
+        const el = document.getElementById(id);
+        if (!el) throw new Error(`Missing element #${id}`);
+        return el as T;
+      };
+
+      startPortfolioMap({
+        frame: byId("map-frame"),
+        canvas: byId<HTMLCanvasElement>("place-map"),
+        callouts: byId("callouts"),
+        feature: byId("map-feature"),
+        reset: byId<HTMLButtonElement>("map-reset"),
+        triggers: [...document.querySelectorAll<HTMLButtonElement>(".item-trigger")],
+        sections: [...document.querySelectorAll<HTMLElement>("[data-section]")],
+        land: JSON.parse(byId("land-data").textContent!),
+      });
+      scrollOneBlockPerGesture([...document.querySelectorAll<HTMLElement>(".snap-block")]);
+    </script>
+  </body>
+</html>
