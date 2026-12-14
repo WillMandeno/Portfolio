@@ -4,22 +4,50 @@
   --text: #e8eaee;
   --muted: #8b93a3;
   --faint: #232a38;
-  --accent: #ffb547;
-  --accent-soft: rgb(255 181 71 / 0.1);
   --map-dot: #3b4559;
-  --map-route: #ffb547;
   --map-label: #8b93a3;
-  --map-pin: #ffb547;
   --detail-road: rgb(139 147 163 / 0.32);
   --detail-green: rgb(59 69 89 / 0.28);
   --detail-wall: #56627a;
   --detail-roof: #151a25;
   --detail-edge: #3a4459;
-  --detail-focus-roof: rgb(255 181 71 / 0.3);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --gutter: clamp(1.25rem, 3.5vw, 4rem);
   color-scheme: dark;
+}
+
+:root,
+[data-accent="experience"] {
+  --accent: #ffb547;
+  --accent-soft: #ffb5471a;
+  --map-route: #ffb547;
+  --map-pin: #ffb547;
+  --detail-focus-roof: #ffb5474d;
+}
+
+[data-accent="projects"] {
+  --accent: #68ddb8;
+  --accent-soft: #68ddb81a;
+  --map-route: #68ddb8;
+  --map-pin: #68ddb8;
+  --detail-focus-roof: #68ddb84d;
+}
+
+[data-accent="education"] {
+  --accent: #a3c1ff;
+  --accent-soft: #a3c1ff1a;
+  --map-route: #a3c1ff;
+  --map-pin: #a3c1ff;
+  --detail-focus-roof: #a3c1ff4d;
+}
+
+[data-accent="outside"] {
+  --accent: #ff9fb9;
+  --accent-soft: #ff9fb91a;
+  --map-route: #ff9fb9;
+  --map-pin: #ff9fb9;
+  --detail-focus-roof: #ff9fb94d;
 }
 
 *,
@@ -187,8 +215,49 @@ a:focus-visible {
   border-left-color: var(--accent);
 }
 
-.item-meta {
+.item-meta,
+.item-row-role {
   grid-column: 2;
+}
+
+.item-row-role {
+  color: var(--accent);
+  font-size: 0.95rem;
+}
+
+.item-child {
+  display: none;
+  margin-left: 2.5rem;
+  border-left: 1px solid var(--faint);
+}
+
+.item-child.is-open {
+  display: block;
+  animation: child-open 0.25s ease-out;
+}
+
+.item:has(+ .item-child.is-open) {
+  border-bottom-color: transparent;
+}
+
+@keyframes child-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4rem);
+  }
+}
+
+.item-child .item-trigger {
+  padding-block: clamp(0.6rem, 1.6svh, 1rem);
+}
+
+.item-child .item-index {
+  text-align: right;
+  padding-right: 0.5rem;
+}
+
+.item-child .item-title {
+  font-size: clamp(1.1rem, 1.5vw, 1.4rem);
 }
 
 .item-title {
@@ -203,7 +272,7 @@ a:focus-visible {
 
 .current-dot {
   grid-column: 3;
-  grid-row: 1 / span 2;
+  grid-row: 1 / -1;
   align-self: center;
   width: 0.55rem;
   height: 0.55rem;
@@ -215,11 +284,11 @@ a:focus-visible {
 
 @keyframes current-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgb(255 181 71 / 0.55);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
   }
   70%,
   100% {
-    box-shadow: 0 0 0 0.6rem rgb(255 181 71 / 0);
+    box-shadow: 0 0 0 0.6rem transparent;
   }
 }
 
@@ -491,7 +560,7 @@ a:focus-visible {
   line-height: 1;
   color: var(--accent);
   text-decoration: none;
-  border: 1px solid rgb(255 181 71 / 0.45);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   border-radius: 999px;
   padding: 0.65rem 1.15rem;
 }
@@ -637,7 +706,7 @@ a:focus-visible {
 
   .callout-lines path {
     fill: none;
-    stroke: rgb(255 181 71 / 0.5);
+    stroke: color-mix(in srgb, var(--accent) 50%, transparent);
     stroke-width: 1;
   }
 
@@ -647,7 +716,7 @@ a:focus-visible {
     max-width: min(26rem, 55%);
     padding: 0.9rem 1.15rem 1rem;
     background: rgb(14 17 24 / 0.92);
-    border: 1px solid rgb(255 181 71 / 0.5);
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
     border-radius: 12px;
   }
 
@@ -765,7 +834,8 @@ a:focus-visible {
     transition: none;
   }
 
-  .sheet-open .map-panel {
+  .sheet-open .map-panel,
+  .item-child.is-open {
     animation: none;
   }
 

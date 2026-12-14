@@ -1,12 +1,16 @@
-import { detailScenes, items, places, viewForPlace, type Item, type ListEntry, type Photo, type PlaceId, type Stat } from "../data/portfolio";
+import { detailScenes, items, places, viewForPlace, type Item, type ListEntry, type Photo, type PlaceId, type SceneId, type Stat } from "../data/portfolio";
 import { DetailScene, readDetailPalette, type DetailView } from "./detail-scene";
-import { PlaceMap, cameraPath, type Camera, type Extent, type LandShape, type MapScene, type Tilt } from "./place-map";
+import { PlaceMap, cameraPath, type Camera, type CameraPath, type Extent, type LandShape, type MapScene, type Tilt } from "./place-map";
 
 const MS_PER_PATH_LENGTH = 380;
-const FLIGHT_MIN_MS = 600;
-const FLIGHT_MAX_MS = 3200;
+const FLIGHT_MIN_MS = 500;
+const FLIGHT_MAX_MS = 2600;
+const LEAVE_3D_MS = 1000;
+const ARRIVE_3D_MS = 1400;
+const PATH_SAMPLES = 120;
 const MIN_PATH_LENGTH = 0.01;
 const EARTH_RADIUS_M = 6378137;
+const DETAIL_ZOOM_RANGE = 24;
 const DETAIL_PITCH = 1.05;
 const DETAIL_YAW = -0.5;
 const SPIN_RADIANS_PER_MS = 0.00006;
@@ -158,7 +162,9 @@ function unwound(angle: number): number {
 
 interface DetailShot {
   place: PlaceId;
+  sceneId: SceneId;
   scene: DetailScene;
+  group: string;
   tilt: Tilt;
   view: DetailView;
   mix: number;
@@ -185,89 +191,110 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   let cancelFlight = () => {};
   let inFlight = false;
   let stopSpin = () => {};
-  const loadingScenes = new Map<PlaceId, Promise<DetailScene>>();
-  const readyScenes = new Map<PlaceId, DetailScene>();
-  const yaws = new Map<PlaceId, number>();
+  const loadingScenes = new Map<SceneId, Promise<DetailScene>>();
+  const readyScenes = new Map<SceneId, DetailScene>();
+  const yaws = new Map<SceneId, number>();
+  let drawnPlace: PlaceId | undefined;
 
   const fullExtent = (): Extent => [[EDGE * 2, EDGE * 2], [map.width - EDGE * 2, map.height - EDGE * 2]];
   const spaceAboveFeature = () => Math.max(map.height * 0.25, map.height - feature.offsetHeight - EDGE);
   const focusExtent = (): Extent =>
     wideLayout.matches ? [[EDGE * 2, EDGE * 6], [map.width * 0.4, spaceAboveFeature()]] : fullExtent();
 
+  const closeUpBand = (): [number, number] => [EDGE * 3, wideLayout.matches ? spaceAboveFeature() : map.height - EDGE];
   const closeUpAnchor = (): [number, number] => {
-    const top = EDGE * 3;
-    const bottom = wideLayout.matches ? spaceAboveFeature() : map.height - EDGE;
+    const [top, bottom] = closeUpBand();
     return [map.width / 2, top + (bottom - top) * 0.62];
   };
   const metresPerRadian = (place: PlaceId) => EARTH_RADIUS_M * Math.cos((places[place].coords[1] * Math.PI) / 180);
-  const approachScale = (place: PlaceId) => map.cameraFor(viewForPlace[place], focusExtent()).scale;
-  const closeUpScale = (place: PlaceId, scene: DetailScene) =>
-    ((map.width / 2 - EDGE) / (scene.radius * 0.42)) * metresPerRadian(place);
   const overviewCamera = () => map.cameraFor("overview", fullExtent());
+  const readySceneOf = (place: PlaceId) => {
+    const detail = places[place].detail;
+    const scene = detail && readyScenes.get(detail.scene);
+    return detail && scene ? { sceneId: detail.scene, group: detail.group, scene } : undefined;
+  };
+  const closeUpScale = (place: PlaceId, scene: DetailScene, group: string) => {
+    const halfWidth = scene.closeUpHalfWidth(group);
+    const [top, bottom] = closeUpBand();
+    const across = (map.width / 2 - EDGE) / halfWidth;
+    const down = (bottom - top) / 2 / (halfWidth * Math.cos(DETAIL_PITCH));
+    return Math.min(across, down) * metresPerRadian(place);
+  };
 
   const targetCamera = (): Camera => {
     if (!selected) return overviewCamera();
-    const scene = readyScenes.get(selected.place);
-    if (scene) return map.cameraAt(places[selected.place].coords, closeUpAnchor(), closeUpScale(selected.place, scene));
+    const detail = readySceneOf(selected.place);
+    if (detail) return map.cameraAt(detail.scene.centreOf(detail.group), closeUpAnchor(), closeUpScale(selected.place, detail.scene, detail.group));
     return map.cameraFor(viewForPlace[selected.place], focusExtent());
   };
 
-  /** 0 at the place's city view, 1 at its 3D close-up, measured on the zoom scale. */
-  const closeness = (place: PlaceId, scene: DetailScene): number => {
-    const start = approachScale(place);
-    const progress = Math.log(camera.scale / start) / Math.log(closeUpScale(place, scene) / start);
+  /** 0 far out, 1 at the place's 3D close-up, measured on the zoom scale. */
+  const closeness = (place: PlaceId, scene: DetailScene, group: string, scale = camera.scale): number => {
+    const progress = Math.log(scale / closeUpScale(place, scene, group)) / Math.log(DETAIL_ZOOM_RANGE) + 1;
     return Math.min(1, Math.max(0, progress));
+  };
+
+  const closenessAlong = (place: PlaceId | undefined): ((scale: number) => number) | undefined => {
+    const detail = place && readySceneOf(place);
+    return detail ? (scale) => closeness(place!, detail.scene, detail.group, scale) : undefined;
   };
 
   const isOnCanvas = ([x, y]: [number, number]) => x >= 0 && x <= map.width && y >= 0 && y <= map.height;
 
-  const detailShot = (place: PlaceId, scene: DetailScene, near: number, anchor: [number, number]): DetailShot => {
+  const detailShot = (place: PlaceId, sceneId: SceneId, scene: DetailScene, group: string, near: number): DetailShot => {
+    const anchor = closeUpAnchor();
     const turn = phase(near, 0.2, 1);
-    const yaw = (yaws.get(place) ?? DETAIL_YAW) * turn;
+    const yaw = (yaws.get(sceneId) ?? DETAIL_YAW) * turn;
     const pitch = DETAIL_PITCH * turn;
+    const pivot = map.groundAt(camera, anchor);
     return {
       place,
+      sceneId,
       scene,
+      group,
       tilt: { anchor, yaw, pitch },
-      view: { anchor, metresToPx: camera.scale / metresPerRadian(place), yaw, pitch, grow: phase(near, 0.4, 1) },
+      view: { anchor, pivot, metresToPx: camera.scale / metresPerRadian(place), yaw, pitch, grow: phase(near, 0.4, 1) },
       mix: phase(near, 0.15, 0.7),
     };
   };
 
   const detailInView = (): DetailShot | undefined => {
-    for (const [place, scene] of readyScenes) {
-      const near = closeness(place, scene);
-      const anchor = map.screenPoint(camera, places[place].coords);
-      if (near > 0 && isOnCanvas(anchor)) return detailShot(place, scene, near, anchor);
+    for (const place of new Set([selected?.place, drawnPlace])) {
+      const detail = place && readySceneOf(place);
+      if (!place || !detail) continue;
+      const near = closeness(place, detail.scene, detail.group);
+      const focus = map.screenPoint(camera, detail.scene.centreOf(detail.group));
+      if (near > 0 && isOnCanvas(focus)) return detailShot(place, detail.sceneId, detail.scene, detail.group, near);
     }
     return undefined;
   };
 
   const render = () => {
     const shot = detailInView();
+    drawnPlace = shot?.place;
     frame.classList.toggle("has-detail", Boolean(shot));
     const scene: MapScene = { camera, route: selected?.route, focus: selected?.place, hover: hover?.place };
-    if (shot) Object.assign(scene, { tilt: shot.tilt, detail: { scene: shot.scene, view: shot.view, mix: shot.mix } });
+    if (shot) Object.assign(scene, { tilt: shot.tilt, detail: { scene: shot.scene, view: shot.view, mix: shot.mix, group: shot.group } });
     map.render(scene);
   };
 
   const sceneFor = (place: PlaceId): Promise<DetailScene> | undefined => {
-    const load = detailScenes[place];
-    if (!load) return undefined;
-    if (!loadingScenes.has(place)) {
-      const ready = load().then((data) => {
+    const detail = places[place].detail;
+    if (!detail) return undefined;
+    if (!loadingScenes.has(detail.scene)) {
+      const ready = detailScenes[detail.scene]().then((data) => {
         const scene = new DetailScene(data, readDetailPalette(canvas));
-        readyScenes.set(place, scene);
+        readyScenes.set(detail.scene, scene);
         return scene;
       });
-      loadingScenes.set(place, ready);
+      loadingScenes.set(detail.scene, ready);
     }
-    return loadingScenes.get(place);
+    return loadingScenes.get(detail.scene);
   };
 
   const pinFor = (item: Item): [number, number] => {
     const shot = detailInView();
-    return shot?.place === item.place ? shot.scene.focusTop(shot.view) : map.project(item.place);
+    return shot?.place === item.place ? shot.scene.focusTop(shot.view, shot.group) : map.project(item.place);
   };
 
   const spin = () => {
@@ -277,7 +304,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     let last = performance.now();
     let frameId = 0;
     const tick = (now: number) => {
-      yaws.set(shot.place, (yaws.get(shot.place) ?? DETAIL_YAW) - (now - last) * SPIN_RADIANS_PER_MS);
+      yaws.set(shot.sceneId, (yaws.get(shot.sceneId) ?? DETAIL_YAW) - (now - last) * SPIN_RADIANS_PER_MS);
       last = now;
       render();
       frameId = requestAnimationFrame(tick);
@@ -319,6 +346,46 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     spin();
   };
 
+  /** Where along the path the departing 3D has flattened, and where the arriving 3D begins. */
+  const flatStretch = (path: CameraPath, leaving?: (scale: number) => number, arriving?: (scale: number) => number): [number, number] => {
+    const at = (i: number) => path.at(i / PATH_SAMPLES).scale;
+    let out = 0;
+    let into = 1;
+    if (leaving) {
+      out = 1;
+      for (let i = 0; i <= PATH_SAMPLES; i++) if (leaving(at(i)) === 0) {
+        out = i / PATH_SAMPLES;
+        break;
+      }
+    }
+    if (arriving) {
+      into = 0;
+      for (let i = PATH_SAMPLES; i >= 0; i--) if (arriving(at(i)) === 0) {
+        into = i / PATH_SAMPLES;
+        break;
+      }
+    }
+    return [out, into];
+  };
+
+  /** Flight timing that gives leaving and arriving 3D a fixed time, however far the trip. */
+  const timeline = (path: CameraPath, leaving?: (scale: number) => number, arriving?: (scale: number) => number) => {
+    const clampTravel = (ms: number) => Math.min(FLIGHT_MAX_MS, Math.max(FLIGHT_MIN_MS, ms));
+    const [out, into] = flatStretch(path, leaving, arriving);
+    if (out >= into) return { duration: Math.max(ARRIVE_3D_MS, clampTravel(path.length * MS_PER_PATH_LENGTH)), progress: easeInOut };
+    const leave = leaving ? LEAVE_3D_MS : 0;
+    const travel = clampTravel((into - out) * path.length * MS_PER_PATH_LENGTH);
+    const arrive = arriving ? ARRIVE_3D_MS : 0;
+    const duration = leave + travel + arrive;
+    const progress = (t: number) => {
+      const ms = easeInOut(t) * duration;
+      if (ms < leave) return (out * ms) / leave;
+      if (ms < leave + travel) return out + ((into - out) * (ms - leave)) / travel;
+      return arrive === 0 ? into : into + ((1 - into) * (ms - leave - travel)) / arrive;
+    };
+    return { duration, progress };
+  };
+
   const flyTo = (to: Camera, done: () => void) => {
     cancelFlight();
     inFlight = true;
@@ -330,11 +397,11 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       render();
       return done();
     }
-    const duration = Math.min(FLIGHT_MAX_MS, Math.max(FLIGHT_MIN_MS, path.length * MS_PER_PATH_LENGTH));
+    const { duration, progress } = timeline(path, closenessAlong(drawnPlace), closenessAlong(selected?.place));
     const stop = tween(
       duration,
       (t) => {
-        camera = path.at(easeInOut(t));
+        camera = path.at(progress(t));
         render();
       },
       () => {
@@ -349,7 +416,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   };
 
   const unwindYaws = () => {
-    for (const [place, yaw] of yaws) yaws.set(place, unwound(yaw));
+    for (const [sceneId, yaw] of yaws) yaws.set(sceneId, unwound(yaw));
   };
 
   const flyToTarget = () => {
@@ -363,16 +430,22 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     inFlight = true;
     scene.then(() => {
       if (selected !== landing) return;
-      if (detailInView()?.place !== landing.place) yaws.set(landing.place, DETAIL_YAW);
+      const landingScene = places[landing.place].detail!.scene;
+      if (detailInView()?.sceneId !== landingScene) yaws.set(landingScene, DETAIL_YAW);
       flyTo(targetCamera(), () => settleOn(landing));
     });
   };
 
+  const isInFamily = (item: Item) => Boolean(selected) && (selected!.id === item.parent || selected!.parent === item.parent);
+
   const markSelection = () => {
     for (const trigger of triggers) {
-      const isSelected = trigger.dataset.item === selected?.id;
+      const item = itemFor(trigger);
+      const row = trigger.closest("li")!;
+      const isSelected = item.id === selected?.id;
       trigger.setAttribute("aria-expanded", String(isSelected));
-      trigger.closest("li")!.toggleAttribute("data-selected", isSelected);
+      row.toggleAttribute("data-selected", isSelected);
+      if (item.parent) row.classList.toggle("is-open", isInFamily(item));
     }
     reset.hidden = !selected;
   };
@@ -404,7 +477,6 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
 
   const setHover = (item: Item | undefined) => {
     hover = item;
-    if (item) sceneFor(item.place);
     render();
   };
 
@@ -439,10 +511,22 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     layout();
   });
 
+  const useAccentOf = (section: string) => {
+    if (document.body.dataset.accent === section) return;
+    document.body.dataset.accent = section;
+    map.refreshPalette();
+    const palette = readDetailPalette(canvas);
+    for (const scene of readyScenes.values()) scene.setPalette(palette);
+    render();
+  };
+
   const sectionWatcher = new IntersectionObserver(
     (entries) => {
       const entering = entries.find((entry) => entry.isIntersecting);
-      if (entering && selected && selected.section !== (entering.target as HTMLElement).dataset.section) select(undefined);
+      if (!entering) return;
+      const section = (entering.target as HTMLElement).dataset.section!;
+      useAccentOf(section);
+      if (selected && selected.section !== section) select(undefined);
     },
     { threshold: 0.6 },
   );

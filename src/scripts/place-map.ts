@@ -1,4 +1,4 @@
-import { geoMercator, geoPath, type GeoProjection } from "d3-geo";
+import { geoMercator, type GeoProjection } from "d3-geo";
 import type { DetailScene, DetailView } from "./detail-scene";
 import { places, views, type LonLat, type PlaceId, type Route, type ViewId } from "../data/portfolio";
 
@@ -70,7 +70,7 @@ export interface MapScene {
   focus?: PlaceId;
   hover?: PlaceId;
   tilt?: Tilt;
-  detail?: { scene: DetailScene; view: DetailView; mix: number };
+  detail?: { scene: DetailScene; view: DetailView; mix: number; group: string };
 }
 
 interface Palette {
@@ -100,6 +100,22 @@ function toPlane([lon, lat]: LonLat): [number, number] {
 
 function fromPlane([u, v]: [number, number]): LonLat {
   return [u * DEGREES, (2 * Math.atan(Math.exp(v)) - Math.PI / 2) * DEGREES];
+}
+
+/** The land outline in flat Mercator units, so each frame only needs one transform to place it. */
+function planePathOf(land: LandShape): Path2D {
+  const path = new Path2D();
+  for (const polygon of land.coordinates) {
+    for (const ring of polygon) {
+      ring.forEach((point, i) => {
+        const [u, v] = toPlane(point as LonLat);
+        if (i === 0) path.moveTo(u, v);
+        else path.lineTo(u, v);
+      });
+      path.closePath();
+    }
+  }
+  return path;
 }
 
 /** Smooth pan-and-zoom between two cameras (van Wijk & Nuij), zooming out only as far as the distance needs. */
@@ -135,6 +151,10 @@ export function cameraPath(from: Camera, to: Camera, viewWidth: number): CameraP
 export class PlaceMap {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly mask: CanvasRenderingContext2D;
+  private readonly dotLayer: CanvasRenderingContext2D;
+  private readonly landPlane: Path2D;
+  private dotLayerKey = "";
+  private ratio = 1;
   private palette: Palette;
   private projection: GeoProjection = geoMercator();
   width = 0;
@@ -142,21 +162,28 @@ export class PlaceMap {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly land: LandShape,
+    land: LandShape,
   ) {
     this.ctx = canvas.getContext("2d")!;
     this.mask = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    this.dotLayer = document.createElement("canvas").getContext("2d")!;
+    this.landPlane = planePathOf(land);
     this.palette = readPalette(canvas);
   }
 
   resize(): void {
     const rect = this.canvas.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
+    this.ratio = ratio;
     this.width = rect.width;
     this.height = rect.height;
     this.canvas.width = Math.round(rect.width * ratio);
     this.canvas.height = Math.round(rect.height * ratio);
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.refreshPalette();
+  }
+
+  refreshPalette(): void {
     this.palette = readPalette(this.canvas);
   }
 
@@ -173,7 +200,15 @@ export class PlaceMap {
   }
 
   screenPoint(camera: Camera, point: LonLat): [number, number] {
-    return geoMercator().center(camera.center).scale(camera.scale).translate([this.width / 2, this.height / 2])(point)!;
+    return this.projectionFor(camera)(point)!;
+  }
+
+  groundAt(camera: Camera, point: [number, number]): LonLat {
+    return this.projectionFor(camera).invert!(point) as LonLat;
+  }
+
+  private projectionFor(camera: Camera): GeoProjection {
+    return geoMercator().center(camera.center).scale(camera.scale).translate([this.width / 2, this.height / 2]);
   }
 
   project(place: PlaceId): [number, number] {
@@ -197,7 +232,7 @@ export class PlaceMap {
       this.drawPins(scene, tilt);
       this.ctx.globalAlpha = 1;
     }
-    if (scene.detail && detailMix > 0) scene.detail.scene.draw(this.ctx, scene.detail.view, detailMix);
+    if (scene.detail && detailMix > 0) scene.detail.scene.draw(this.ctx, scene.detail.view, detailMix, scene.detail.group);
   }
 
   private groundBounds(tilt: DOMMatrix): Bounds {
@@ -213,28 +248,48 @@ export class PlaceMap {
     const y0 = Math.floor(bounds.y0 / DOT_SPACING) * DOT_SPACING;
     const cols = Math.ceil((bounds.x1 - x0) / DOT_SPACING);
     const rows = Math.ceil((bounds.y1 - y0) / DOT_SPACING);
+    const key = [...this.projection.center(), this.projection.scale(), x0, y0, cols, rows, this.ratio, this.palette.dot].join();
+    if (key !== this.dotLayerKey) {
+      this.paintDotLayer(x0, y0, cols, rows);
+      this.dotLayerKey = key;
+    }
+    this.ctx.drawImage(this.dotLayer.canvas, x0, y0, cols * DOT_SPACING, rows * DOT_SPACING);
+  }
+
+  /** Paints one dot per land cell: a dot pattern cut to a one-pixel-per-cell land mask. */
+  private paintDotLayer(x0: number, y0: number, cols: number, rows: number): void {
     this.mask.canvas.width = cols;
     this.mask.canvas.height = rows;
-    const small = geoMercator()
-      .center(this.projection.center())
-      .scale(this.projection.scale() / DOT_SPACING)
-      .translate([(this.width / 2 - x0) / DOT_SPACING, (this.height / 2 - y0) / DOT_SPACING]);
-    this.mask.beginPath();
-    geoPath(small, this.mask)(this.land as any);
-    this.mask.fill();
-    const alpha = this.mask.getImageData(0, 0, cols, rows).data;
-    this.ctx.fillStyle = this.palette.dot;
-    this.ctx.beginPath();
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        if (alpha[(y * cols + x) * 4 + 3] < 64) continue;
-        const cx = x0 + (x + 0.5) * DOT_SPACING;
-        const cy = y0 + (y + 0.5) * DOT_SPACING;
-        this.ctx.moveTo(cx + DOT_RADIUS, cy);
-        this.ctx.arc(cx, cy, DOT_RADIUS, 0, Math.PI * 2);
-      }
-    }
-    this.ctx.fill();
+    const k = this.projection.scale() / DOT_SPACING;
+    const [uc, vc] = toPlane(this.projection.center() as LonLat);
+    this.mask.setTransform(k, 0, 0, -k, (this.width / 2 - x0) / DOT_SPACING - k * uc, (this.height / 2 - y0) / DOT_SPACING + k * vc);
+    this.mask.fill(this.landPlane);
+    this.mask.setTransform(1, 0, 0, 1, 0, 0);
+    const cells = this.mask.getImageData(0, 0, cols, rows);
+    for (let i = 3; i < cells.data.length; i += 4) cells.data[i] = cells.data[i] < 64 ? 0 : 255;
+    this.mask.putImageData(cells, 0, 0);
+
+    const cellPx = Math.round(DOT_SPACING * this.ratio);
+    const layer = this.dotLayer;
+    layer.canvas.width = cols * cellPx;
+    layer.canvas.height = rows * cellPx;
+    layer.fillStyle = this.dotPattern(cellPx);
+    layer.fillRect(0, 0, layer.canvas.width, layer.canvas.height);
+    layer.globalCompositeOperation = "destination-in";
+    layer.imageSmoothingEnabled = false;
+    layer.drawImage(this.mask.canvas, 0, 0, layer.canvas.width, layer.canvas.height);
+    layer.globalCompositeOperation = "source-over";
+  }
+
+  private dotPattern(cellPx: number): CanvasPattern {
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = cellPx;
+    const tileCtx = tile.getContext("2d")!;
+    tileCtx.fillStyle = this.palette.dot;
+    tileCtx.beginPath();
+    tileCtx.arc(cellPx / 2, cellPx / 2, DOT_RADIUS * this.ratio, 0, Math.PI * 2);
+    tileCtx.fill();
+    return this.dotLayer.createPattern(tile, "repeat")!;
   }
 
   private drawRoute(route: Route): void {

@@ -1,18 +1,25 @@
 export type LonLat = [number, number];
 
-export type PlaceId = "auckland" | "waikato" | "sydney" | "stJohns" | "huayTong";
+export type PlaceId = "auckland" | "waikato" | "sydney" | "stJohns" | "usydCampus" | "stLeonards" | "aucklandCbd" | "otahuhu" | "huayTong";
+
+export type SceneId = "camperdown" | "stLeonards" | "aucklandCbd" | "otahuhu";
 
 export interface Place {
   name: string;
   coords: LonLat;
   within?: PlaceId;
+  detail?: { scene: SceneId; group: string };
 }
 
 export const places: Record<PlaceId, Place> = {
   auckland: { name: "Auckland", coords: [174.76, -36.85] },
   waikato: { name: "Waikato", coords: [175.28, -37.79] },
   sydney: { name: "Sydney", coords: [151.21, -33.87] },
-  stJohns: { name: "Camperdown", coords: [151.181819, -33.888001], within: "sydney" },
+  stJohns: { name: "Camperdown", coords: [151.181822, -33.887987], within: "sydney", detail: { scene: "camperdown", group: "stJohns" } },
+  usydCampus: { name: "Camperdown", coords: [151.188796, -33.885796], within: "sydney", detail: { scene: "camperdown", group: "usyd" } },
+  stLeonards: { name: "St Leonards", coords: [151.194362, -33.8231], within: "sydney", detail: { scene: "stLeonards", group: "cAndI" } },
+  aucklandCbd: { name: "Auckland CBD", coords: [174.767721, -36.847218], within: "auckland", detail: { scene: "aucklandCbd", group: "m2x" } },
+  otahuhu: { name: "Ōtāhuhu", coords: [174.836976, -36.958937], within: "auckland", detail: { scene: "otahuhu", group: "kings" } },
   huayTong: { name: "Huay Tong", coords: [98.98, 19.2] },
 };
 
@@ -23,13 +30,12 @@ export interface Bounds {
   north: number;
 }
 
-export type ViewId = "overview" | "auckland" | "sydney" | "camperdown" | "huayTong";
+export type ViewId = "overview" | "auckland" | "sydney" | "huayTong";
 
 export const views: Record<ViewId, Bounds> = {
   overview: { west: 147.5, south: -43.5, east: 179, north: -29 },
   auckland: { west: 173.4, south: -38.6, east: 176.4, north: -35.7 },
   sydney: { west: 149.6, south: -35, east: 152.6, north: -32.7 },
-  camperdown: { west: 151.12, south: -33.94, east: 151.24, north: -33.84 },
   huayTong: { west: 96.5, south: 16.8, east: 101.5, north: 21.4 },
 };
 
@@ -39,19 +45,28 @@ export const viewForPlace: Record<PlaceId, ViewId> = {
   auckland: "auckland",
   waikato: "auckland",
   sydney: "sydney",
-  stJohns: "camperdown",
+  stJohns: "sydney",
+  usydCampus: "sydney",
+  stLeonards: "sydney",
+  aucklandCbd: "auckland",
+  otahuhu: "auckland",
   huayTong: "huayTong",
 };
 
 export interface DetailData {
   origin: LonLat;
-  buildings: { h: number; ring: number[]; focus?: boolean }[];
+  buildings: { h: number; ring: number[]; group?: string }[];
   roads: number[][];
   green: number[][];
 }
 
-export const detailScenes: Partial<Record<PlaceId, () => Promise<DetailData>>> = {
-  stJohns: () => import("./detail/st-johns.json").then((module) => module.default as DetailData),
+const asDetail = (module: { default: unknown }) => module.default as DetailData;
+
+export const detailScenes: Record<SceneId, () => Promise<DetailData>> = {
+  camperdown: () => import("./detail/camperdown.json").then(asDetail),
+  stLeonards: () => import("./detail/stLeonards.json").then(asDetail),
+  aucklandCbd: () => import("./detail/aucklandCbd.json").then(asDetail),
+  otahuhu: () => import("./detail/otahuhu.json").then(asDetail),
 };
 
 export interface Route {
@@ -59,13 +74,13 @@ export interface Route {
   to: PlaceId;
 }
 
-export type SectionId = "experience" | "projects" | "education" | "leadership";
+export type SectionId = "experience" | "projects" | "education" | "outside";
 
-export const sections: { id: SectionId; title: string }[] = [
-  { id: "experience", title: "Experience" },
+export const sections: { id: SectionId; title: string; rolesInRows?: boolean }[] = [
+  { id: "experience", title: "Experience", rolesInRows: true },
   { id: "projects", title: "Projects" },
   { id: "education", title: "Education" },
-  { id: "leadership", title: "Leadership & volunteering" },
+  { id: "outside", title: "Outside of work" },
 ];
 
 export interface Grade {
@@ -99,6 +114,7 @@ export interface Item {
   when: string;
   current?: boolean;
   place: PlaceId;
+  parent?: string;
   summary: string;
   story: string[];
   list?: ListEntry[];
@@ -116,7 +132,7 @@ export const items: Item[] = [
     role: "Undergraduate Innovation and Technology Consultant",
     when: "May 2026 – now",
     current: true,
-    place: "sydney",
+    place: "stLeonards",
     summary: "Co-leading full-stack software development projects for internal and commercial use.",
     story: [
       "Responsible for making and implementing major architectural decisions across application design, version control, CI/CD, cloud infrastructure, security, DevOps, data management and documentation.",
@@ -146,7 +162,7 @@ export const items: Item[] = [
     title: "M2X Group",
     role: "Software Engineer Intern",
     when: "Nov 2024 – Feb 2025",
-    place: "auckland",
+    place: "aucklandCbd",
     summary: "Delivered two major intern projects across M2X's web codebase.",
     story: [
       "Built and integrated an AI image recognition service invoked via webhooks, with a web interface for client-specific prompt configuration.",
@@ -236,7 +252,7 @@ export const items: Item[] = [
     title: "University of Sydney",
     role: "BE (Hons) / BCom · Software Engineering and Finance",
     when: "2024 – 2028",
-    place: "sydney",
+    place: "usydCampus",
     summary: "Third year, specialising in Software Engineering and Finance.",
     stat: { label: "WAM", value: "88%" },
     story: [],
@@ -246,6 +262,20 @@ export const items: Item[] = [
       { title: "Dean's List for Academic Excellence", detail: "2024 & 2025" },
       { title: "Thomas Lynch Scholarship", detail: "2026" },
       { title: "Dalyell Scholar" },
+      { title: "JP Morgan Investment Banking Case Competition", detail: "2025" },
+    ],
+  },
+  {
+    id: "st-johns-resident",
+    section: "education",
+    parent: "usyd",
+    title: "St John's College",
+    role: "Resident · External Affairs Secretary",
+    when: "2024 – 2026",
+    place: "stJohns",
+    summary: "My home for three years: a residential college on the edge of campus.",
+    story: [
+      "In 2026 I was External Affairs Secretary on the House Committee, coordinating the college's careers networking evening and Anzac Day events. The careers evening brings in representatives from every industry to speak and network with students, and the committee takes part in large general decisions for the college.",
     ],
   },
   {
@@ -254,7 +284,7 @@ export const items: Item[] = [
     title: "King's College",
     role: "Secondary school",
     when: "2019 – 2023",
-    place: "auckland",
+    place: "otahuhu",
     summary: "Cambridge A Levels and NZQA Scholarships.",
     stat: {
       label: "Equivalent ATAR",
@@ -282,38 +312,16 @@ export const items: Item[] = [
     ],
   },
   {
-    id: "external-affairs",
-    section: "leadership",
-    title: "St John's College",
-    role: "External Affairs Secretary",
-    when: "2026",
-    place: "stJohns",
-    summary: "Coordinating the college's careers networking evening and Anzac Day events.",
-    story: [
-      "The careers evening brings in representatives from every industry to speak and network with students. As a member of the House Committee, I also take part in large general decisions for the college.",
-    ],
-  },
-  {
-    id: "jp-morgan",
-    section: "leadership",
-    title: "JP Morgan Investment Banking Case Competition",
-    role: "With two friends",
-    when: "2025",
-    place: "sydney",
-    summary: "A strategic advisory proposal for Endeavour Group.",
-    story: ["Competed with two friends, conducting the financial modelling and valuation analysis behind our proposal."],
-  },
-  {
     id: "huay-tong",
-    section: "leadership",
+    section: "outside",
     title: "Huay Tong, northern Thailand",
-    role: "Volunteer construction",
+    role: "Volunteer construction worker",
     when: "Jul 2025",
     place: "huayTong",
     summary: "Volunteered with a small group of friends to help build a concrete water tank for the village's farms.",
     story: [
       "Over five days we completed the entire base and one of the two wall layers. With no power tools, it was all by hand: mixing concrete, bending and tying rebar, and preparing formwork in the heat.",
-      "Instructions were often brief due to a language barrier, so much of the learning came from watching and working closely alongside a local builder, Takae. Despite having little in a material sense, everyone was welcoming and constantly smiling. Grounding and deeply rewarding.",
+      "Instructions were often brief due to a language barrier, so much of the learning came from watching and working closely alongside a local builder, Takae. Everyone in the village was welcoming and constantly smiling, which made it a grounding and deeply rewarding experience.",
     ],
     photos: [
       { src: "/images/huay-tong/building.webp", alt: "Volunteers tying rebar for the tank walls under a shade cloth", width: 360, height: 480 },

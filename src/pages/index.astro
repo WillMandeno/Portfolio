@@ -1,6 +1,6 @@
 ---
 import "../styles/global.css";
-import { items, places, sections } from "../data/portfolio";
+import { items, places, sections, type Item } from "../data/portfolio";
 import { regionalLand } from "../lib/regional-land";
 
 const links = [
@@ -10,6 +10,9 @@ const links = [
 ];
 
 const land = JSON.stringify(regionalLand());
+
+const rowNumber = (item: Item) =>
+  item.parent ? "↳" : String(items.filter((other) => other.section === item.section && !other.parent).indexOf(item) + 1).padStart(2, "0");
 ---
 
 <html lang="en">
@@ -39,14 +42,15 @@ const land = JSON.stringify(regionalLand());
     <main class="portfolio">
       <div class="sections">
         {sections.map((section) => (
-          <section class="section-block snap-block" data-section={section.id} aria-labelledby={`section-${section.id}`}>
+          <section class="section-block snap-block" data-section={section.id} data-accent={section.id} aria-labelledby={`section-${section.id}`}>
             <h2 id={`section-${section.id}`}>{section.title}.</h2>
             <ul class="items">
-              {items.filter((item) => item.section === section.id).map((item, itemIndex) => (
-                <li class="item">
+              {items.filter((item) => item.section === section.id).map((item) => (
+                <li class:list={["item", { "item-child": item.parent }]}>
                   <button class="item-trigger" type="button" data-item={item.id} aria-expanded="false" aria-controls={`details-${item.id}`}>
-                    <span class="item-index">{String(itemIndex + 1).padStart(2, "0")}</span>
+                    <span class="item-index">{rowNumber(item)}</span>
                     <span class="item-title">{item.title}</span>
+                    {(section.rolesInRows || item.parent) && item.role && <span class="item-row-role">{item.role}</span>}
                     {item.current && <span class="current-dot" role="img" aria-label="Current" title="Current"></span>}
                     <span class="item-meta">{item.when} · {places[item.place].name}</span>
                   </button>

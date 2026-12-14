@@ -1,13 +1,21 @@
-import type { DetailData } from "../data/portfolio";
+import type { DetailData, LonLat } from "../data/portfolio";
 
 const GROUND_DOT_SPACING_M = 14;
 const DOT_TILE_PX = 4;
 const RIPPLE_WIDTH = 0.55;
+const MIN_CLOSE_UP_HALF_WIDTH_M = 250;
+const CLOSE_UP_MARGIN = 1.15;
+const RIPPLE_REACH_PER_HALF_WIDTH = 2.4;
+const COVERAGE_PER_VISIBLE_HALF_WIDTH = 2;
+const MIN_BUILDING_PX = 1.5;
+const METRES_PER_DEGREE_LAT = 110540;
+const METRES_PER_DEGREE_LON_AT_EQUATOR = 111320;
 
 type Point = [number, number];
 
 export interface DetailView {
   anchor: Point;
+  pivot: LonLat;
   metresToPx: number;
   yaw: number;
   pitch: number;
@@ -17,10 +25,20 @@ export interface DetailView {
 interface Building {
   ring: Point[];
   centroid: Point;
+  size: number;
   height: number;
-  reach: number;
-  isFocus: boolean;
+  group?: string;
 }
+
+interface Group {
+  centre: Point;
+  halfWidth: number;
+  rippleReach: number;
+  tallest: Building;
+  members: Building[];
+}
+
+type Projector = (x: number, y: number, z: number) => Point;
 
 interface Palette {
   ground: string;
@@ -75,6 +93,19 @@ function groundDots(radius: number): Point[] {
   return dots;
 }
 
+function sortInPlace<T>(items: T[], key: (item: T) => number): void {
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i];
+    const value = key(item);
+    let j = i - 1;
+    while (j >= 0 && key(items[j]) > value) {
+      items[j + 1] = items[j];
+      j--;
+    }
+    items[j + 1] = item;
+  }
+}
+
 function dotPattern(ctx: CanvasRenderingContext2D, colour: string, ratio: number): CanvasPattern {
   const tile = document.createElement("canvas");
   tile.width = tile.height = Math.round(DOT_TILE_PX * ratio);
@@ -90,92 +121,153 @@ function dotPattern(ctx: CanvasRenderingContext2D, colour: string, ratio: number
 
 export class DetailScene {
   private readonly buildings: Building[];
+  private readonly drawOrder: Building[];
+  private readonly dots: Point[];
   private readonly roads: Point[][];
   private readonly green: Point[][];
-  private readonly dots: Point[];
-  private readonly layer: CanvasRenderingContext2D;
+  private readonly groups = new Map<string, Group>();
   private patterns?: { wall: CanvasPattern; focus: CanvasPattern; ratio: number };
-  readonly radius: number;
+  private readonly radius: number;
+  private readonly origin: LonLat;
+  private readonly metresPerLon: number;
 
   constructor(
     data: DetailData,
-    private readonly palette: Palette,
+    private palette: Palette,
   ) {
-    const shapes = data.buildings.map((b) => {
+    this.origin = data.origin;
+    this.metresPerLon = METRES_PER_DEGREE_LON_AT_EQUATOR * Math.cos((data.origin[1] * Math.PI) / 180);
+    this.buildings = data.buildings.map((b) => {
       const ring = counterClockwise(pairs(b.ring));
-      return { ring, centroid: centroidOf(ring), height: b.h, isFocus: Boolean(b.focus) };
+      const centroid = centroidOf(ring);
+      const size = Math.max(...ring.map(([x, y]) => Math.hypot(x - centroid[0], y - centroid[1])));
+      return { ring, centroid, size, height: b.h, group: b.group };
     });
-    this.radius = Math.max(...shapes.map((b) => Math.hypot(...b.centroid)));
-    this.buildings = shapes.map((b) => ({ ...b, reach: Math.hypot(...b.centroid) / this.radius }));
+    this.drawOrder = [...this.buildings];
+    this.radius = Math.max(...this.buildings.map((b) => Math.hypot(...b.centroid)));
+    this.dots = groundDots(this.radius);
     this.roads = data.roads.map(pairs);
     this.green = data.green.map(pairs);
-    this.dots = groundDots(this.radius);
-    this.layer = document.createElement("canvas").getContext("2d")!;
   }
 
-  focusTop(view: DetailView): Point {
-    const focus = this.buildings.find((b) => b.isFocus)!;
-    return this.projector(view)(focus.centroid[0], focus.centroid[1], focus.height * riseAt(view.grow, focus.reach));
+  setPalette(palette: Palette): void {
+    this.palette = palette;
+    this.patterns = undefined;
   }
 
-  draw(target: CanvasRenderingContext2D, view: DetailView, opacity: number): void {
+  /** Where a group's buildings sit, in longitude and latitude. */
+  centreOf(group: string): LonLat {
+    const [x, y] = this.group(group).centre;
+    return [this.origin[0] + x / this.metresPerLon, this.origin[1] + y / METRES_PER_DEGREE_LAT];
+  }
+
+  /** Half the ground width, in metres, the close-up needs to frame a group. */
+  closeUpHalfWidth(group: string): number {
+    return this.group(group).halfWidth;
+  }
+
+  focusTop(view: DetailView, group: string): Point {
+    const { centre, tallest, members } = this.group(group);
+    const pivot = this.toLocal(view.pivot);
+    const [x, y] = members.length === 1 ? tallest.centroid : centre;
+    const reach = this.reachFrom(this.group(group), tallest);
+    return this.projector(view, pivot)(x, y, tallest.height * riseAt(view.grow, reach));
+  }
+
+  draw(target: CanvasRenderingContext2D, view: DetailView, opacity: number, group: string): void {
     const { width, height } = target.canvas;
     const ratio = target.getTransform().a;
-    this.prepareLayer(width, height, ratio);
-    const ctx = this.layer;
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    const project = this.projector(view);
+    const pivot = this.toLocal(view.pivot);
+    const visibleHalfWidth = width / ratio / 2 / view.metresToPx;
+    const coverage = Math.min(this.radius - Math.hypot(...pivot), visibleHalfWidth * COVERAGE_PER_VISIBLE_HALF_WIDTH);
+    if (coverage <= 0) return;
+    const focus = this.group(group);
+    this.preparePatterns(target, ratio);
+    const ctx = target;
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    const project = this.projector(view, pivot);
+    this.drawGroundDots(ctx, view, pivot, coverage);
     this.drawGround(ctx, project);
     const isOnScreen = ([x, y]: Point) => x > -80 && x < width / ratio + 80 && y > -120 && y < height / ratio + 80;
-    for (const building of this.sortedFarToNear(view)) {
-      if (isOnScreen(project(building.centroid[0], building.centroid[1], 0))) this.drawBuilding(ctx, project, view, building);
+    const isVisible = (b: Building) => b.group === group || b.size * view.metresToPx >= MIN_BUILDING_PX;
+    const isWithin = (b: Building) => Math.hypot(b.centroid[0] - pivot[0], b.centroid[1] - pivot[1]) <= coverage;
+    for (const building of this.farToNear(view)) {
+      if (!isWithin(building) || !isVisible(building) || !isOnScreen(project(building.centroid[0], building.centroid[1], 0))) continue;
+      const top = building.height * riseAt(view.grow, this.reachFrom(focus, building));
+      this.drawBuilding(ctx, project, building, top, building.group === group);
     }
-    this.fadeEdges(ctx, view);
-    target.save();
-    target.setTransform(1, 0, 0, 1, 0, 0);
-    target.globalAlpha = opacity;
-    target.drawImage(ctx.canvas, 0, 0);
-    target.restore();
+    this.fadeEdges(ctx, view, coverage, width / ratio, height / ratio);
+    ctx.restore();
   }
 
-  private prepareLayer(width: number, height: number, ratio: number): void {
-    if (this.layer.canvas.width !== width || this.layer.canvas.height !== height) {
-      this.layer.canvas.width = width;
-      this.layer.canvas.height = height;
-    }
+  private toLocal([lon, lat]: LonLat): Point {
+    return [(lon - this.origin[0]) * this.metresPerLon, (lat - this.origin[1]) * METRES_PER_DEGREE_LAT];
+  }
+
+  private reachFrom({ centre: [cx, cy], rippleReach }: Group, building: Building): number {
+    return Math.hypot(building.centroid[0] - cx, building.centroid[1] - cy) / rippleReach;
+  }
+
+  private group(id: string): Group {
+    const known = this.groups.get(id);
+    if (known) return known;
+    const members = this.buildings.filter((b) => b.group === id);
+    if (members.length === 0) throw new Error(`Detail scene has no buildings in group "${id}"`);
+    const centre = centroidOf(members.flatMap((b) => b.ring));
+    const spread = Math.max(...members.flatMap((b) => b.ring.map(([x, y]) => Math.hypot(x - centre[0], y - centre[1]))));
+    const tallest = members.reduce((a, b) => (b.height > a.height ? b : a));
+    const halfWidth = Math.max(MIN_CLOSE_UP_HALF_WIDTH_M, spread * CLOSE_UP_MARGIN);
+    const made = { centre, halfWidth, rippleReach: halfWidth * RIPPLE_REACH_PER_HALF_WIDTH, tallest, members };
+    this.groups.set(id, made);
+    return made;
+  }
+
+  private preparePatterns(ctx: CanvasRenderingContext2D, ratio: number): void {
     if (this.patterns?.ratio !== ratio) {
-      this.patterns = { wall: dotPattern(this.layer, this.palette.wall, ratio), focus: dotPattern(this.layer, this.palette.focus, ratio), ratio };
+      this.patterns = { wall: dotPattern(ctx, this.palette.wall, ratio), focus: dotPattern(ctx, this.palette.focus, ratio), ratio };
     }
   }
 
-  private projector(view: DetailView) {
+  private projector(view: DetailView, [cx, cy]: Point): Projector {
     const cos = Math.cos(view.yaw);
     const sin = Math.sin(view.yaw);
     const tiltY = Math.cos(view.pitch);
     const tiltZ = Math.sin(view.pitch);
     const k = view.metresToPx;
     const [ax, ay] = view.anchor;
-    return (x: number, y: number, z: number): Point => {
-      const xr = x * cos - y * sin;
-      const yr = x * sin + y * cos;
+    return (x, y, z) => {
+      const xr = (x - cx) * cos - (y - cy) * sin;
+      const yr = (x - cx) * sin + (y - cy) * cos;
       return [ax + xr * k, ay - (yr * tiltY + z * tiltZ) * k];
     };
   }
 
-  private sortedFarToNear(view: DetailView): Building[] {
+  private farToNear(view: DetailView): Building[] {
     const sin = Math.sin(view.yaw);
     const cos = Math.cos(view.yaw);
-    const depth = (b: Building) => b.centroid[0] * sin + b.centroid[1] * cos;
-    return [...this.buildings].sort((a, b) => depth(b) - depth(a));
+    sortInPlace(this.drawOrder, (b) => -(b.centroid[0] * sin + b.centroid[1] * cos));
+    return this.drawOrder;
   }
 
-  private drawGround(ctx: CanvasRenderingContext2D, project: (x: number, y: number, z: number) => Point): void {
+  private drawGroundDots(ctx: CanvasRenderingContext2D, view: DetailView, [px, py]: Point, coverage: number): void {
+    const k = view.metresToPx;
+    const cos = Math.cos(view.yaw) * k;
+    const sin = Math.sin(view.yaw) * k;
+    const tiltY = Math.cos(view.pitch);
+    const [ax, ay] = view.anchor;
     ctx.fillStyle = this.palette.ground;
+    ctx.beginPath();
     for (const [x, y] of this.dots) {
-      const [sx, sy] = project(x, y, 0);
-      ctx.fillRect(sx - 0.6, sy - 0.6, 1.2, 1.2);
+      const dx = x - px;
+      const dy = y - py;
+      if (Math.abs(dx) > coverage || Math.abs(dy) > coverage) continue;
+      ctx.rect(ax + dx * cos - dy * sin - 0.6, ay - (dx * sin + dy * cos) * tiltY - 0.6, 1.2, 1.2);
     }
+    ctx.fill();
+  }
+
+  private drawGround(ctx: CanvasRenderingContext2D, project: Projector): void {
     ctx.fillStyle = this.palette.green;
     for (const area of this.green) {
       this.tracePolygon(ctx, area.map(([x, y]) => project(x, y, 0)));
@@ -194,36 +286,29 @@ export class DetailScene {
     ctx.stroke();
   }
 
-  private drawBuilding(
-    ctx: CanvasRenderingContext2D,
-    project: (x: number, y: number, z: number) => Point,
-    view: DetailView,
-    building: Building,
-  ): void {
-    const top = building.height * riseAt(view.grow, building.reach);
+  private drawBuilding(ctx: CanvasRenderingContext2D, project: Projector, building: Building, top: number, isFocus: boolean): void {
+    if (top <= 0) return;
     const walls = new Path2D();
-    const sin = Math.sin(view.yaw);
-    const cos = Math.cos(view.yaw);
     const { ring } = building;
     for (let i = 0; i < ring.length; i++) {
       const [x1, y1] = ring[i];
       const [x2, y2] = ring[(i + 1) % ring.length];
-      const facesViewer = (y2 - y1) * sin - (x2 - x1) * cos < 0;
-      if (!facesViewer || top <= 0) continue;
       const corners = [project(x1, y1, 0), project(x2, y2, 0), project(x2, y2, top), project(x1, y1, top)];
+      const facesViewer = corners[1][0] > corners[0][0];
+      if (!facesViewer) continue;
       walls.moveTo(...corners[0]);
       for (const corner of corners.slice(1)) walls.lineTo(...corner);
       walls.closePath();
     }
     ctx.fillStyle = this.palette.panel;
     ctx.fill(walls);
-    ctx.fillStyle = building.isFocus ? this.patterns!.focus : this.patterns!.wall;
+    ctx.fillStyle = isFocus ? this.patterns!.focus : this.patterns!.wall;
     ctx.fill(walls);
     this.tracePolygon(ctx, ring.map(([x, y]) => project(x, y, top)));
-    ctx.fillStyle = building.isFocus ? this.palette.focusRoof : this.palette.roof;
+    ctx.fillStyle = isFocus ? this.palette.focusRoof : this.palette.roof;
     ctx.fill();
-    ctx.strokeStyle = building.isFocus ? this.palette.focus : this.palette.edge;
-    ctx.lineWidth = building.isFocus ? 1.4 : 0.8;
+    ctx.strokeStyle = isFocus ? this.palette.focus : this.palette.edge;
+    ctx.lineWidth = isFocus ? 1.4 : 0.8;
     ctx.stroke();
   }
 
@@ -233,19 +318,19 @@ export class DetailScene {
     ctx.closePath();
   }
 
-  private fadeEdges(ctx: CanvasRenderingContext2D, view: DetailView): void {
-    const reach = this.radius * view.metresToPx;
+  /** Fades the scene's edges into the panel colour with a vignette. */
+  private fadeEdges(ctx: CanvasRenderingContext2D, view: DetailView, coverage: number, width: number, height: number): void {
+    const reach = coverage * view.metresToPx;
     const [ax, ay] = view.anchor;
     const squash = Math.max(0.35, Math.cos(view.pitch));
     ctx.save();
-    ctx.globalCompositeOperation = "destination-in";
     ctx.translate(ax, ay);
     ctx.scale(1, squash);
     const fade = ctx.createRadialGradient(0, 0, reach * 0.55, 0, 0, reach * 0.95);
-    fade.addColorStop(0, "rgb(0 0 0 / 1)");
-    fade.addColorStop(1, "rgb(0 0 0 / 0)");
+    fade.addColorStop(0, `${this.palette.panel}00`);
+    fade.addColorStop(1, this.palette.panel);
     ctx.fillStyle = fade;
-    ctx.fillRect(-reach * 2, -reach * 2 / squash, reach * 4, (reach * 4) / squash);
+    ctx.fillRect(-ax, -ay / squash, width, height / squash);
     ctx.restore();
   }
 }
@@ -253,6 +338,8 @@ export class DetailScene {
 export function readDetailPalette(el: HTMLElement): Palette {
   const css = getComputedStyle(el);
   const v = (name: string) => css.getPropertyValue(name).trim();
+  const panel = v("--panel");
+  if (!/^#[0-9a-f]{6}$/i.test(panel)) throw new Error(`--panel must be a six-digit hex colour for the 3D edge fade, got "${panel}"`);
   return {
     ground: v("--map-dot"),
     road: v("--detail-road"),
