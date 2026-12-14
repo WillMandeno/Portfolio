@@ -1,7 +1,15 @@
-import { items, places, viewForPlace, type Item, type ListEntry, type Photo, type Stat, type ViewId } from "../data/portfolio";
-import { PlaceMap, blendCameras, type Camera, type Extent, type LandShape } from "./place-map";
+import { detailScenes, items, places, viewForPlace, type Item, type ListEntry, type Photo, type PlaceId, type Stat } from "../data/portfolio";
+import { DetailScene, readDetailPalette, type DetailView } from "./detail-scene";
+import { PlaceMap, cameraPath, type Camera, type Extent, type LandShape, type MapScene, type Tilt } from "./place-map";
 
-const FLY_MS = 900;
+const MS_PER_PATH_LENGTH = 380;
+const FLIGHT_MIN_MS = 600;
+const FLIGHT_MAX_MS = 3200;
+const MIN_PATH_LENGTH = 0.01;
+const EARTH_RADIUS_M = 6378137;
+const DETAIL_PITCH = 1.05;
+const DETAIL_YAW = -0.5;
+const SPIN_RADIANS_PER_MS = 0.00006;
 const CALLOUT_GAP = 88;
 const EDGE = 20;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -10,6 +18,7 @@ const wideLayout = window.matchMedia("(min-width: 900px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export interface PortfolioMapElements {
+  frame: HTMLElement;
   canvas: HTMLCanvasElement;
   callouts: HTMLElement;
   feature: HTMLElement;
@@ -100,12 +109,23 @@ function externalArrow(): SVGSVGElement {
   return svg;
 }
 
+function featureHeading(item: Item): HTMLElement {
+  const heading = element("div", "feature-heading");
+  heading.append(
+    element("p", "feature-meta", `${item.when} · ${places[item.place].name}`),
+    element("p", "feature-heading-title", item.title),
+  );
+  if (item.role) heading.append(element("p", "feature-role", item.role));
+  return heading;
+}
+
 function featureContent(item: Item | undefined): HTMLElement[] {
   if (!item) return [element("p", "feature-meta", "Where it happened"), element("p", "feature-title", "Pick anything on the left.")];
-  const content: HTMLElement[] = [element("p", "feature-summary", item.summary), storyBlock(item)];
+  const content: HTMLElement[] = [featureHeading(item)];
+  if (item.photos) content.push(photoStrip(item.photos));
+  if (item.stat) content.push(statBlock(item.stat));
+  content.push(element("p", "feature-summary", item.summary), storyBlock(item));
   if (item.list) content.push(entryList(item.list));
-  if (item.stat) content.unshift(statBlock(item.stat));
-  if (item.photos) content.unshift(photoStrip(item.photos));
   if (item.link) {
     const link = element("a", "feature-link", item.link.label);
     link.append(externalArrow());
@@ -124,11 +144,24 @@ function titleCallout(item: Item): HTMLElement {
   return card;
 }
 
-function waypointBetween(from: Camera, to: Camera): ViewId | undefined {
-  const degreesApart = Math.hypot(to.center[0] - from.center[0], to.center[1] - from.center[1]);
-  if (degreesApart > 40) return "region";
-  if (degreesApart > 10) return "overview";
-  return undefined;
+function easeInOut(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function phase(t: number, start: number, end: number): number {
+  return easeInOut(Math.min(1, Math.max(0, (t - start) / (end - start))));
+}
+
+function unwound(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+interface DetailShot {
+  place: PlaceId;
+  scene: DetailScene;
+  tilt: Tilt;
+  view: DetailView;
+  mix: number;
 }
 
 function leaderLine(pin: [number, number], card: HTMLElement, side: 1 | -1): SVGSVGElement {
@@ -143,23 +176,115 @@ function leaderLine(pin: [number, number], card: HTMLElement, side: 1 | -1): SVG
   return svg;
 }
 
-export function startPortfolioMap({ canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
+export function startPortfolioMap({ frame, canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
   const map = new PlaceMap(canvas, land);
   const itemsById = new Map(items.map((item) => [item.id, item]));
   let camera: Camera;
   let selected: Item | undefined;
   let hover: Item | undefined;
   let cancelFlight = () => {};
+  let inFlight = false;
+  let stopSpin = () => {};
+  const loadingScenes = new Map<PlaceId, Promise<DetailScene>>();
+  const readyScenes = new Map<PlaceId, DetailScene>();
+  const yaws = new Map<PlaceId, number>();
 
   const fullExtent = (): Extent => [[EDGE * 2, EDGE * 2], [map.width - EDGE * 2, map.height - EDGE * 2]];
   const spaceAboveFeature = () => Math.max(map.height * 0.25, map.height - feature.offsetHeight - EDGE);
   const focusExtent = (): Extent =>
     wideLayout.matches ? [[EDGE * 2, EDGE * 6], [map.width * 0.4, spaceAboveFeature()]] : fullExtent();
-  const targetCamera = (): Camera =>
-    selected ? map.cameraFor(viewForPlace[selected.place], focusExtent()) : map.cameraFor("overview", fullExtent());
 
-  const render = () =>
-    map.render({ camera, route: selected?.route, focus: selected?.place, hover: hover?.place });
+  const closeUpAnchor = (): [number, number] => {
+    const top = EDGE * 3;
+    const bottom = wideLayout.matches ? spaceAboveFeature() : map.height - EDGE;
+    return [map.width / 2, top + (bottom - top) * 0.62];
+  };
+  const metresPerRadian = (place: PlaceId) => EARTH_RADIUS_M * Math.cos((places[place].coords[1] * Math.PI) / 180);
+  const approachScale = (place: PlaceId) => map.cameraFor(viewForPlace[place], focusExtent()).scale;
+  const closeUpScale = (place: PlaceId, scene: DetailScene) =>
+    ((map.width / 2 - EDGE) / (scene.radius * 0.42)) * metresPerRadian(place);
+  const overviewCamera = () => map.cameraFor("overview", fullExtent());
+
+  const targetCamera = (): Camera => {
+    if (!selected) return overviewCamera();
+    const scene = readyScenes.get(selected.place);
+    if (scene) return map.cameraAt(places[selected.place].coords, closeUpAnchor(), closeUpScale(selected.place, scene));
+    return map.cameraFor(viewForPlace[selected.place], focusExtent());
+  };
+
+  /** 0 at the place's city view, 1 at its 3D close-up, measured on the zoom scale. */
+  const closeness = (place: PlaceId, scene: DetailScene): number => {
+    const start = approachScale(place);
+    const progress = Math.log(camera.scale / start) / Math.log(closeUpScale(place, scene) / start);
+    return Math.min(1, Math.max(0, progress));
+  };
+
+  const isOnCanvas = ([x, y]: [number, number]) => x >= 0 && x <= map.width && y >= 0 && y <= map.height;
+
+  const detailShot = (place: PlaceId, scene: DetailScene, near: number, anchor: [number, number]): DetailShot => {
+    const turn = phase(near, 0.2, 1);
+    const yaw = (yaws.get(place) ?? DETAIL_YAW) * turn;
+    const pitch = DETAIL_PITCH * turn;
+    return {
+      place,
+      scene,
+      tilt: { anchor, yaw, pitch },
+      view: { anchor, metresToPx: camera.scale / metresPerRadian(place), yaw, pitch, grow: phase(near, 0.4, 1) },
+      mix: phase(near, 0.15, 0.7),
+    };
+  };
+
+  const detailInView = (): DetailShot | undefined => {
+    for (const [place, scene] of readyScenes) {
+      const near = closeness(place, scene);
+      const anchor = map.screenPoint(camera, places[place].coords);
+      if (near > 0 && isOnCanvas(anchor)) return detailShot(place, scene, near, anchor);
+    }
+    return undefined;
+  };
+
+  const render = () => {
+    const shot = detailInView();
+    frame.classList.toggle("has-detail", Boolean(shot));
+    const scene: MapScene = { camera, route: selected?.route, focus: selected?.place, hover: hover?.place };
+    if (shot) Object.assign(scene, { tilt: shot.tilt, detail: { scene: shot.scene, view: shot.view, mix: shot.mix } });
+    map.render(scene);
+  };
+
+  const sceneFor = (place: PlaceId): Promise<DetailScene> | undefined => {
+    const load = detailScenes[place];
+    if (!load) return undefined;
+    if (!loadingScenes.has(place)) {
+      const ready = load().then((data) => {
+        const scene = new DetailScene(data, readDetailPalette(canvas));
+        readyScenes.set(place, scene);
+        return scene;
+      });
+      loadingScenes.set(place, ready);
+    }
+    return loadingScenes.get(place);
+  };
+
+  const pinFor = (item: Item): [number, number] => {
+    const shot = detailInView();
+    return shot?.place === item.place ? shot.scene.focusTop(shot.view) : map.project(item.place);
+  };
+
+  const spin = () => {
+    stopSpin();
+    const shot = detailInView();
+    if (reducedMotion.matches || !shot) return;
+    let last = performance.now();
+    let frameId = 0;
+    const tick = (now: number) => {
+      yaws.set(shot.place, (yaws.get(shot.place) ?? DETAIL_YAW) - (now - last) * SPIN_RADIANS_PER_MS);
+      last = now;
+      render();
+      frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    stopSpin = () => cancelAnimationFrame(frameId);
+  };
 
   const hideCallouts = () => {
     callouts.classList.remove("is-visible");
@@ -175,7 +300,7 @@ export function startPortfolioMap({ canvas, callouts, feature, reset, triggers, 
   const showCallouts = (item: Item) => {
     hideCallouts();
     if (!wideLayout.matches) return;
-    const pin = map.project(item.place);
+    const pin = pinFor(item);
     const card = titleCallout(item);
     callouts.append(card);
     const side: 1 | -1 = pin[0] < map.width / 2 ? 1 : -1;
@@ -188,29 +313,59 @@ export function startPortfolioMap({ canvas, callouts, feature, reset, triggers, 
     requestAnimationFrame(() => callouts.classList.add("is-visible"));
   };
 
-  const flyToTarget = () => {
+  const settleOn = (item: Item | undefined) => {
+    if (!item) return hideCallouts();
+    showCallouts(item);
+    spin();
+  };
+
+  const flyTo = (to: Camera, done: () => void) => {
     cancelFlight();
+    inFlight = true;
+    if (map.width === 0) return;
+    const path = cameraPath(camera, to, map.width);
+    if (path.length < MIN_PATH_LENGTH) {
+      inFlight = false;
+      camera = to;
+      render();
+      return done();
+    }
+    const duration = Math.min(FLIGHT_MAX_MS, Math.max(FLIGHT_MIN_MS, path.length * MS_PER_PATH_LENGTH));
+    const stop = tween(
+      duration,
+      (t) => {
+        camera = path.at(easeInOut(t));
+        render();
+      },
+      () => {
+        inFlight = false;
+        done();
+      },
+    );
+    cancelFlight = () => {
+      stop();
+      inFlight = false;
+    };
+  };
+
+  const unwindYaws = () => {
+    for (const [place, yaw] of yaws) yaws.set(place, unwound(yaw));
+  };
+
+  const flyToTarget = () => {
+    stopSpin();
     hideCallouts();
-    const from = camera;
-    const to = targetCamera();
+    unwindYaws();
     const landing = selected;
-    const arrive = () => {
-      if (landing) showCallouts(landing);
-    };
-    const flyLeg = (a: Camera, b: Camera, duration: number, done: () => void) => {
-      cancelFlight = tween(
-        duration,
-        (t) => {
-          camera = blendCameras(a, b, t);
-          render();
-        },
-        done,
-      );
-    };
-    const waypoint = waypointBetween(from, to);
-    if (!waypoint) return flyLeg(from, to, FLY_MS, arrive);
-    const middle = map.cameraFor(waypoint, fullExtent());
-    flyLeg(from, middle, FLY_MS * 0.8, () => flyLeg(middle, to, FLY_MS * 0.8, arrive));
+    const scene = landing && sceneFor(landing.place);
+    if (!scene) return flyTo(targetCamera(), () => settleOn(landing));
+    cancelFlight();
+    inFlight = true;
+    scene.then(() => {
+      if (selected !== landing) return;
+      if (detailInView()?.place !== landing.place) yaws.set(landing.place, DETAIL_YAW);
+      flyTo(targetCamera(), () => settleOn(landing));
+    });
   };
 
   const markSelection = () => {
@@ -222,10 +377,22 @@ export function startPortfolioMap({ canvas, callouts, feature, reset, triggers, 
     reset.hidden = !selected;
   };
 
+  const triggerFor = (item: Item) => triggers.find((trigger) => trigger.dataset.item === item.id)!;
+
+  const updateSheet = (closing?: Item) => {
+    const isOpen = Boolean(selected) && !wideLayout.matches;
+    const wasOpen = document.body.classList.contains("sheet-open");
+    document.body.classList.toggle("sheet-open", isOpen);
+    if (isOpen && !wasOpen) reset.focus();
+    if (!isOpen && wasOpen && closing) triggerFor(closing).focus();
+  };
+
   const select = (item: Item | undefined) => {
+    const previous = selected;
     selected = item?.id === selected?.id ? undefined : item;
     markSelection();
     showFeature(selected);
+    updateSheet(previous);
     flyToTarget();
   };
 
@@ -237,6 +404,7 @@ export function startPortfolioMap({ canvas, callouts, feature, reset, triggers, 
 
   const setHover = (item: Item | undefined) => {
     hover = item;
+    if (item) sceneFor(item.place);
     render();
   };
 
@@ -254,17 +422,22 @@ export function startPortfolioMap({ canvas, callouts, feature, reset, triggers, 
   });
 
   const layout = () => {
+    const wasHidden = map.width === 0;
     map.resize();
-    cancelFlight();
+    stopSpin();
+    if (wasHidden) camera = overviewCamera();
+    if (inFlight) return flyToTarget();
     camera = targetCamera();
     render();
-    if (selected) showCallouts(selected);
-    else hideCallouts();
+    settleOn(selected);
   };
   layout();
   showFeature(undefined);
   new ResizeObserver(layout).observe(canvas);
-  wideLayout.addEventListener("change", layout);
+  wideLayout.addEventListener("change", () => {
+    updateSheet();
+    layout();
+  });
 
   const sectionWatcher = new IntersectionObserver(
     (entries) => {

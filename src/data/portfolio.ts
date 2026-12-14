@@ -1,11 +1,18 @@
 export type LonLat = [number, number];
 
-export type PlaceId = "auckland" | "waikato" | "sydney" | "huayTong";
+export type PlaceId = "auckland" | "waikato" | "sydney" | "stJohns" | "huayTong";
 
-export const places: Record<PlaceId, { name: string; coords: LonLat }> = {
+export interface Place {
+  name: string;
+  coords: LonLat;
+  within?: PlaceId;
+}
+
+export const places: Record<PlaceId, Place> = {
   auckland: { name: "Auckland", coords: [174.76, -36.85] },
   waikato: { name: "Waikato", coords: [175.28, -37.79] },
   sydney: { name: "Sydney", coords: [151.21, -33.87] },
+  stJohns: { name: "Camperdown", coords: [151.181819, -33.888001], within: "sydney" },
   huayTong: { name: "Huay Tong", coords: [98.98, 19.2] },
 };
 
@@ -16,14 +23,14 @@ export interface Bounds {
   north: number;
 }
 
-export type ViewId = "overview" | "region" | "auckland" | "sydney" | "huayTong";
+export type ViewId = "overview" | "auckland" | "sydney" | "camperdown" | "huayTong";
 
 export const views: Record<ViewId, Bounds> = {
   overview: { west: 147.5, south: -43.5, east: 179, north: -29 },
   auckland: { west: 173.4, south: -38.6, east: 176.4, north: -35.7 },
   sydney: { west: 149.6, south: -35, east: 152.6, north: -32.7 },
+  camperdown: { west: 151.12, south: -33.94, east: 151.24, north: -33.84 },
   huayTong: { west: 96.5, south: 16.8, east: 101.5, north: 21.4 },
-  region: { west: 96, south: -45, east: 179, north: 23 },
 };
 
 export const mapDataBounds: Bounds = { west: 85, south: -50, east: 180, north: 36 };
@@ -32,7 +39,19 @@ export const viewForPlace: Record<PlaceId, ViewId> = {
   auckland: "auckland",
   waikato: "auckland",
   sydney: "sydney",
+  stJohns: "camperdown",
   huayTong: "huayTong",
+};
+
+export interface DetailData {
+  origin: LonLat;
+  buildings: { h: number; ring: number[]; focus?: boolean }[];
+  roads: number[][];
+  green: number[][];
+}
+
+export const detailScenes: Partial<Record<PlaceId, () => Promise<DetailData>>> = {
+  stJohns: () => import("./detail/st-johns.json").then((module) => module.default as DetailData),
 };
 
 export interface Route {
@@ -94,7 +113,7 @@ export const items: Item[] = [
     id: "consultant",
     section: "experience",
     title: "Commercial & Infrastructure",
-    role: "Undergraduate Consultant (Technology)",
+    role: "Undergraduate Innovation and Technology Consultant",
     when: "May 2026 – now",
     current: true,
     place: "sydney",
@@ -110,7 +129,7 @@ export const items: Item[] = [
     role: "Academic Tutor",
     when: "Aug 2025 – now",
     current: true,
-    place: "sydney",
+    place: "stJohns",
     summary: "Tutoring STEM and Commerce subjects.",
     story: [],
     list: [
@@ -268,7 +287,7 @@ export const items: Item[] = [
     title: "St John's College",
     role: "External Affairs Secretary",
     when: "2026",
-    place: "sydney",
+    place: "stJohns",
     summary: "Coordinating the college's careers networking evening and Anzac Day events.",
     story: [
       "The careers evening brings in representatives from every industry to speak and network with students. As a member of the House Committee, I also take part in large general decisions for the college.",

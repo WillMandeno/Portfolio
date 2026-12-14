@@ -101,12 +101,14 @@ const land = JSON.stringify(regionalLand());
         <div class="map-frame" id="map-frame">
           <canvas id="place-map" aria-hidden="true"></canvas>
           <div class="callouts" id="callouts"></div>
-          <div class="map-feature" id="map-feature" aria-live="polite">
+          <div class="map-feature" id="map-feature" aria-live="polite" data-scroll-region>
             <p class="feature-meta">Where it happened</p>
             <p class="feature-title">Pick anything on the left.</p>
           </div>
-          <button class="map-reset" id="map-reset" type="button" hidden>Back to overview</button>
-          <p class="map-hint" aria-hidden="true">Tap anything below to see where it happened</p>
+          <p class="map-credit">Buildings © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
+          <button class="map-reset" id="map-reset" type="button" hidden>
+            <span class="reset-wide">Back to overview</span><span class="reset-narrow">Close</span>
+          </button>
         </div>
       </div>
     </main>
@@ -118,6 +120,7 @@ const land = JSON.stringify(regionalLand());
           <li><span>{link.label}</span><a href={link.href}>{link.text}</a></li>
         ))}
       </ul>
+      <p class="credits">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors and Natural Earth.</p>
     </footer>
 
     <script type="application/json" id="land-data" set:html={land} />
@@ -132,6 +135,7 @@ const land = JSON.stringify(regionalLand());
       };
 
       startPortfolioMap({
+        frame: byId("map-frame"),
         canvas: byId<HTMLCanvasElement>("place-map"),
         callouts: byId("callouts"),
         feature: byId("map-feature"),

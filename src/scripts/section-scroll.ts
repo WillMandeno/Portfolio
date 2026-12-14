@@ -4,6 +4,15 @@ const STEP_MS = 750;
 const wideLayout = window.matchMedia("(min-width: 900px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+function canScrollInside(target: EventTarget | null, deltaY: number): boolean {
+  if (!(target instanceof Element)) return false;
+  const region = target.closest<HTMLElement>("[data-scroll-region]");
+  if (!region) return false;
+  const atTop = region.scrollTop <= 0;
+  const atBottom = region.scrollTop + region.clientHeight >= region.scrollHeight - 1;
+  return deltaY < 0 ? !atTop : !atBottom;
+}
+
 function nearestBlock(blocks: HTMLElement[]): number {
   const distances = blocks.map((block) => Math.abs(block.getBoundingClientRect().top));
   return distances.indexOf(Math.min(...distances));
@@ -16,6 +25,7 @@ export function scrollOneBlockPerGesture(blocks: HTMLElement[]): void {
     (event) => {
       const isVerticalScroll = Math.abs(event.deltaY) > Math.abs(event.deltaX);
       if (!wideLayout.matches || event.ctrlKey || !isVerticalScroll) return;
+      if (canScrollInside(event.target, event.deltaY)) return;
       event.preventDefault();
       const now = performance.now();
       if (now < lockedUntil) {
