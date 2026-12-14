@@ -7,6 +7,8 @@ const AREA_DOT_PX = 1.8;
 const FLAT_WALL_PX = 3;
 const FADE_START = 0.55;
 const FADE_END = 0.95;
+const HANDOVER_FADE_OUT_ENDS = 0.65;
+const HANDOVER_FADE_IN_STARTS = 0.2;
 const DOT_TILE_PX = 4;
 const RIPPLE_WIDTH = 0.55;
 const MIN_CLOSE_UP_HALF_WIDTH_M = 250;
@@ -26,6 +28,11 @@ export interface DetailView {
   yaw: number;
   pitch: number;
   grow: number;
+}
+
+export interface GroupHandover {
+  from: string;
+  progress: number;
 }
 
 interface Building {
@@ -99,6 +106,11 @@ function isInside([x, y]: Point, ring: Point[]): boolean {
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
+}
+
+function ramp(t: number, start: number, end: number): number {
+  const x = Math.min(1, Math.max(0, (t - start) / (end - start)));
+  return x * x * (3 - 2 * x);
 }
 
 function riseAt(grow: number, reach: number): number {
@@ -204,14 +216,15 @@ export class DetailScene {
     return this.projector(view, pivot)(x, y, tallest.height * riseAt(view.grow, reach));
   }
 
-  draw(target: CanvasRenderingContext2D, view: DetailView, opacity: number, group: string): void {
+  /** Draws the scene around `group`, cross-fading from the handover's group while one is under way. */
+  draw(target: CanvasRenderingContext2D, view: DetailView, opacity: number, group: string, handover?: GroupHandover): void {
     const { width, height } = target.canvas;
     const ratio = target.getTransform().a;
     const pivot = this.toLocal(view.pivot);
     const visibleHalfWidth = width / ratio / 2 / view.metresToPx;
     const coverage = Math.min(this.radius - Math.hypot(...pivot), visibleHalfWidth * COVERAGE_PER_VISIBLE_HALF_WIDTH);
     if (coverage <= 0) return;
-    const focus = this.group(group);
+    const layers = this.layersFor(group, handover);
     this.preparePatterns(target, ratio);
     const ctx = target;
     ctx.save();
@@ -219,16 +232,33 @@ export class DetailScene {
     const project = this.projector(view, pivot);
     this.drawGroundDots(ctx, view, pivot, coverage);
     this.drawGround(ctx, project);
-    if (focus.area) {
-      ctx.globalAlpha = opacity * view.grow;
-      this.drawGroundDots(ctx, view, pivot, coverage, group);
-      this.drawArea(ctx, project, focus.area);
-      ctx.globalAlpha = opacity;
-    } else {
-      this.drawBuildings(ctx, view, pivot, project, focus, coverage);
+    if (layers.area && layers.area.weight > 0) {
+      const { id, outline } = layers.area;
+      ctx.globalAlpha = opacity * view.grow * layers.area.weight;
+      this.drawGroundDots(ctx, view, pivot, coverage, id);
+      this.drawArea(ctx, project, outline);
     }
+    if (layers.buildings && layers.buildings.weight > 0) {
+      ctx.globalAlpha = opacity * layers.buildings.weight;
+      this.drawBuildings(ctx, view, pivot, project, layers.buildings.focus, coverage);
+    }
+    ctx.globalAlpha = opacity;
     this.fadeEdges(ctx, view, coverage, width / ratio, height / ratio);
     ctx.restore();
+  }
+
+  /** How strongly to draw a campus outline and the buildings, given the group shown and any handover. */
+  private layersFor(group: string, handover?: GroupHandover) {
+    const to = this.group(group);
+    const from = handover && handover.from !== group ? this.group(handover.from) : undefined;
+    const progress = handover?.progress ?? 1;
+    const fadingIn = from ? ramp(progress, HANDOVER_FADE_IN_STARTS, 1) : 1;
+    const fadingOut = from ? 1 - ramp(progress, 0, HANDOVER_FADE_OUT_ENDS) : 0;
+    const areaGroup = to.area ? group : from?.area ? handover!.from : undefined;
+    const area = areaGroup === undefined ? undefined : { id: areaGroup, outline: this.areas.get(areaGroup)!, weight: to.area ? fadingIn : fadingOut };
+    const buildingFocus = to.area ? (from && !from.area ? from : undefined) : to;
+    const buildings = buildingFocus && { focus: buildingFocus, weight: to.area ? fadingOut : from?.area ? fadingIn : 1 };
+    return { area, buildings };
   }
 
   private drawBuildings(ctx: CanvasRenderingContext2D, view: DetailView, pivot: Point, project: Projector, focus: Group, coverage: number): void {

@@ -1,6 +1,6 @@
 export type LonLat = [number, number];
 
-export type PlaceId = "auckland" | "waikato" | "sydney" | "stJohns" | "usydCampus" | "stLeonards" | "aucklandCbd" | "otahuhu" | "huayTong";
+export type PlaceId = "auckland" | "waikato" | "sydney" | "stJohns" | "usydCampus" | "stLeonards" | "aucklandCbd" | "otahuhu" | "huayTong" | "tasman";
 
 export type SceneId = "camperdown" | "stLeonards" | "aucklandCbd" | "otahuhu";
 
@@ -9,6 +9,8 @@ export interface Place {
   coords: LonLat;
   within?: PlaceId;
   detail?: { scene: SceneId; group: string };
+  /** For a region between places: no pin of its own, and its callout points at each of these. */
+  spans?: PlaceId[];
 }
 
 export const places: Record<PlaceId, Place> = {
@@ -21,6 +23,7 @@ export const places: Record<PlaceId, Place> = {
   aucklandCbd: { name: "Auckland CBD", coords: [174.767721, -36.847218], within: "auckland", detail: { scene: "aucklandCbd", group: "m2x" } },
   otahuhu: { name: "Ōtāhuhu", coords: [174.839791, -36.955836], within: "auckland", detail: { scene: "otahuhu", group: "kings" } },
   huayTong: { name: "Huay Tong", coords: [98.98, 19.2] },
+  tasman: { name: "Auckland & Sydney", coords: [163.25, -36.25], spans: ["sydney", "auckland"] },
 };
 
 export interface Bounds {
@@ -51,6 +54,7 @@ export const viewForPlace: Record<PlaceId, ViewId> = {
   aucklandCbd: "auckland",
   otahuhu: "auckland",
   huayTong: "huayTong",
+  tasman: "overview",
 };
 
 export interface DetailData {
@@ -80,8 +84,8 @@ export type SectionId = "experience" | "projects" | "education" | "outside";
 
 export const sections: { id: SectionId; title: string; rolesInRows?: boolean }[] = [
   { id: "experience", title: "Experience", rolesInRows: true },
-  { id: "projects", title: "Projects" },
   { id: "education", title: "Education" },
+  { id: "projects", title: "Projects" },
   { id: "outside", title: "Outside of work" },
 ];
 
@@ -272,12 +276,12 @@ export const items: Item[] = [
     section: "education",
     parent: "usyd",
     title: "St John's College",
-    role: "Resident · External Affairs Secretary",
+    role: "Resident",
     when: "2024 – 2026",
     place: "stJohns",
     summary: "My home for three years: a residential college on the edge of campus.",
     story: [
-      "In 2026 I was External Affairs Secretary on the House Committee, coordinating the college's careers networking evening and Anzac Day events. The careers evening brings in representatives from every industry to speak and network with students, and the committee takes part in large general decisions for the college.",
+      "Johns is where I built my network in Sydney and made lifelong friends. College life was rich in culture, from formals to inter-college sport and music competitions, and in 2026 I was on the House Committee as External Affairs Secretary.",
     ],
   },
   {
@@ -316,8 +320,7 @@ export const items: Item[] = [
   {
     id: "huay-tong",
     section: "outside",
-    title: "Huay Tong, northern Thailand",
-    role: "Volunteer construction worker",
+    title: "Volunteer construction worker",
     when: "Jul 2025",
     place: "huayTong",
     summary: "Volunteered with a small group of friends to help build a concrete water tank for the village's farms.",
@@ -329,6 +332,18 @@ export const items: Item[] = [
       { src: "/images/huay-tong/building.webp", alt: "Volunteers tying rebar for the tank walls under a shade cloth", width: 360, height: 480 },
       { src: "/images/huay-tong/tank.webp", alt: "A finished concrete water tank, full of water", width: 360, height: 480 },
       { src: "/images/huay-tong/team.webp", alt: "The volunteer team with locals in front of the village greenhouses", width: 1024, height: 768 },
+    ],
+  },
+  {
+    id: "music",
+    section: "outside",
+    title: "Music",
+    role: "Bass, keys and guitar",
+    when: "High school – now",
+    place: "tasman",
+    summary: "Performed and recorded with a number of bands, including in professional studios.",
+    story: [
+      "Through high school I played in The Expectation, an original band with six songs on Spotify and a songwriting competition win. I also played in a jazz combo, writing our own songs and competing at the Tauranga Youth Jazz Nationals, where we won awards for arranging and musicianship. These days I keep music going with a makeshift home recording studio and the occasional performance.",
     ],
   },
 ];

@@ -17,6 +17,7 @@ const SPIN_RADIANS_PER_MS = 0.00006;
 const CALLOUT_GAP = 88;
 const EDGE = 20;
 const AREA_CALLOUT_WIDTH = 210;
+const REGION_CALLOUT_ROOM = 110;
 const AREA_ANCHOR_FROM_TOP = 0.5;
 const BUILDING_ANCHOR_FROM_TOP = 0.62;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -179,6 +180,23 @@ function placeBeside(card: HTMLElement, pin: [number, number], frame: { right: n
   card.style.top = `${top}px`;
 }
 
+/** Right-angled lines from each pin to the card: straight up when under it, otherwise up then across. */
+function spanLines(pins: [number, number][], card: HTMLElement): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "callout-lines");
+  const left = card.offsetLeft;
+  const right = left + card.offsetWidth;
+  const bottom = card.offsetTop + card.offsetHeight;
+  const middle = card.offsetTop + card.offsetHeight / 2;
+  for (const [x, y] of pins) {
+    const path = document.createElementNS(SVG_NS, "path");
+    const isUnderCard = x >= left && x <= right;
+    path.setAttribute("d", isUnderCard ? `M ${x} ${y} L ${x} ${bottom}` : `M ${x} ${y} L ${x} ${middle} L ${x < left ? left : right} ${middle}`);
+    svg.append(path);
+  }
+  return svg;
+}
+
 function leaderLine(pin: [number, number], card: HTMLElement, side: 1 | -1): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", "callout-lines");
@@ -199,6 +217,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   let hover: Item | undefined;
   let cancelFlight = () => {};
   let inFlight = false;
+  let sceneSwitch: { sceneId: SceneId; fromPlace: PlaceId; fromGroup: string; fromAnchor: [number, number]; progress: number } | undefined;
   let stopSpin = () => {};
   const loadingScenes = new Map<SceneId, Promise<DetailScene>>();
   const readyScenes = new Map<SceneId, DetailScene>();
@@ -209,6 +228,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const spaceAboveFeature = () => Math.max(map.height * 0.25, map.height - feature.offsetHeight - EDGE);
   const focusExtent = (): Extent =>
     wideLayout.matches ? [[EDGE * 2, EDGE * 6], [map.width * 0.4, spaceAboveFeature()]] : fullExtent();
+  const regionExtent = (): Extent =>
+    wideLayout.matches ? [[EDGE * 2, EDGE * 3 + REGION_CALLOUT_ROOM], [map.width - EDGE * 2, spaceAboveFeature()]] : fullExtent();
 
   const hasCalloutBeside = (scene: DetailScene, group: string) => wideLayout.matches && scene.hasArea(group);
   const closeUpFrame = (scene: DetailScene, group: string) => {
@@ -239,7 +260,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     if (!selected) return overviewCamera();
     const detail = readySceneOf(selected.place);
     if (detail) return map.cameraAt(detail.scene.centreOf(detail.group), closeUpAnchor(detail.scene, detail.group), closeUpScale(selected.place, detail.scene, detail.group));
-    return map.cameraFor(viewForPlace[selected.place], focusExtent());
+    return map.cameraFor(viewForPlace[selected.place], places[selected.place].spans ? regionExtent() : focusExtent());
   };
 
   /** 0 far out, 1 at the place's 3D close-up, measured on the zoom scale. */
@@ -255,8 +276,19 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
 
   const isOnCanvas = ([x, y]: [number, number]) => x >= 0 && x <= map.width && y >= 0 && y <= map.height;
 
+  const switchWithin = (sceneId: SceneId, place: PlaceId) =>
+    sceneSwitch?.sceneId === sceneId && place === selected?.place ? sceneSwitch : undefined;
+
+  const anchorFor = (place: PlaceId, sceneId: SceneId, scene: DetailScene, group: string): [number, number] => {
+    const target = closeUpAnchor(scene, group);
+    const moving = switchWithin(sceneId, place);
+    if (!moving) return target;
+    const [fx, fy] = moving.fromAnchor;
+    return [fx + (target[0] - fx) * moving.progress, fy + (target[1] - fy) * moving.progress];
+  };
+
   const detailShot = (place: PlaceId, sceneId: SceneId, scene: DetailScene, group: string, near: number): DetailShot => {
-    const anchor = closeUpAnchor(scene, group);
+    const anchor = anchorFor(place, sceneId, scene, group);
     const turn = phase(near, 0.2, 1);
     const yaw = (yaws.get(sceneId) ?? DETAIL_YAW) * turn;
     const pitch = DETAIL_PITCH * turn;
@@ -276,7 +308,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     for (const place of new Set([selected?.place, drawnPlace])) {
       const detail = place && readySceneOf(place);
       if (!place || !detail) continue;
-      const near = closeness(place, detail.scene, detail.group);
+      const moving = switchWithin(detail.sceneId, place);
+      const near = Math.max(closeness(place, detail.scene, detail.group), moving ? closeness(moving.fromPlace, detail.scene, moving.fromGroup) : 0);
       const focus = map.screenPoint(camera, detail.scene.centreOf(detail.group));
       if (near > 0 && isOnCanvas(focus)) return detailShot(place, detail.sceneId, detail.scene, detail.group, near);
     }
@@ -288,7 +321,11 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     drawnPlace = shot?.place;
     frame.classList.toggle("has-detail", Boolean(shot));
     const scene: MapScene = { camera, route: selected?.route, focus: selected?.place, hover: hover?.place };
-    if (shot) Object.assign(scene, { tilt: shot.tilt, detail: { scene: shot.scene, view: shot.view, mix: shot.mix, group: shot.group } });
+    if (shot) {
+      const moving = switchWithin(shot.sceneId, shot.place);
+      const handover = moving && { from: moving.fromGroup, progress: moving.progress };
+      Object.assign(scene, { tilt: shot.tilt, detail: { scene: shot.scene, view: shot.view, mix: shot.mix, group: shot.group, handover } });
+    }
     map.render(scene);
   };
 
@@ -341,8 +378,17 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const showCallouts = (item: Item) => {
     hideCallouts();
     if (!wideLayout.matches) return;
-    const pin = pinFor(item);
     const card = titleCallout(item);
+    const spans = places[item.place].spans;
+    if (spans) {
+      callouts.append(card);
+      card.style.left = `${(map.width - card.offsetWidth) / 2}px`;
+      card.style.top = `${EDGE * 3}px`;
+      callouts.prepend(spanLines(spans.map((place) => map.project(place)), card));
+      requestAnimationFrame(() => callouts.classList.add("is-visible"));
+      return;
+    }
+    const pin = pinFor(item);
     const shot = detailInView();
     if (shot?.place === item.place && hasCalloutBeside(shot.scene, shot.group)) {
       card.style.maxWidth = `${AREA_CALLOUT_WIDTH}px`;
@@ -416,6 +462,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     const path = cameraPath(camera, to, map.width);
     if (path.length < MIN_PATH_LENGTH) {
       inFlight = false;
+      sceneSwitch = undefined;
       camera = to;
       render();
       return done();
@@ -425,10 +472,12 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       duration,
       (t) => {
         camera = path.at(progress(t));
+        if (sceneSwitch) sceneSwitch.progress = easeInOut(t);
         render();
       },
       () => {
         inFlight = false;
+        sceneSwitch = undefined;
         done();
       },
     );
@@ -447,14 +496,19 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     hideCallouts();
     unwindYaws();
     const landing = selected;
+    const leaving = detailInView();
+    sceneSwitch = undefined;
     const scene = landing && sceneFor(landing.place);
     if (!scene) return flyTo(targetCamera(), () => settleOn(landing));
     cancelFlight();
     inFlight = true;
     scene.then(() => {
       if (selected !== landing) return;
-      const landingScene = places[landing.place].detail!.scene;
-      if (detailInView()?.sceneId !== landingScene) yaws.set(landingScene, DETAIL_YAW);
+      const landing3D = places[landing.place].detail!;
+      if (leaving?.sceneId !== landing3D.scene) yaws.set(landing3D.scene, DETAIL_YAW);
+      else if (leaving.group !== landing3D.group) {
+        sceneSwitch = { sceneId: leaving.sceneId, fromPlace: leaving.place, fromGroup: leaving.group, fromAnchor: leaving.view.anchor, progress: 0 };
+      }
       flyTo(targetCamera(), () => settleOn(landing));
     });
   };

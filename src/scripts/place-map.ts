@@ -1,5 +1,5 @@
 import { geoMercator, type GeoProjection } from "d3-geo";
-import type { DetailScene, DetailView } from "./detail-scene";
+import type { DetailScene, DetailView, GroupHandover } from "./detail-scene";
 import { places, views, type LonLat, type PlaceId, type Route, type ViewId } from "../data/portfolio";
 
 const DOT_SPACING = 7;
@@ -47,7 +47,9 @@ function pinLabel(id: PlaceId): string {
 
 /** Every pin to draw, most important first; a place inside a city takes over that city's pin. */
 function shownPins(scene: MapScene): PlaceId[] {
-  const active = [scene.focus, scene.hover, scene.route?.from, scene.route?.to].filter((id): id is PlaceId => id !== undefined);
+  const active = [scene.focus, scene.hover, scene.route?.from, scene.route?.to].filter(
+    (id): id is PlaceId => id !== undefined && !places[id].spans,
+  );
   const takenOver = new Set(active.map((id) => places[id].within));
   const cities = CITY_PINS.filter((city) => !takenOver.has(city) || active.includes(city));
   return [...new Set([...active, ...cities])];
@@ -70,7 +72,7 @@ export interface MapScene {
   focus?: PlaceId;
   hover?: PlaceId;
   tilt?: Tilt;
-  detail?: { scene: DetailScene; view: DetailView; mix: number; group: string };
+  detail?: { scene: DetailScene; view: DetailView; mix: number; group: string; handover?: GroupHandover };
 }
 
 interface Palette {
@@ -232,7 +234,7 @@ export class PlaceMap {
       this.drawPins(scene, tilt);
       this.ctx.globalAlpha = 1;
     }
-    if (scene.detail && detailMix > 0) scene.detail.scene.draw(this.ctx, scene.detail.view, detailMix, scene.detail.group);
+    if (scene.detail && detailMix > 0) scene.detail.scene.draw(this.ctx, scene.detail.view, detailMix, scene.detail.group, scene.detail.handover);
   }
 
   private groundBounds(tilt: DOMMatrix): Bounds {
