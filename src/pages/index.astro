@@ -12,7 +12,7 @@ const links = [
 const land = JSON.stringify(regionalLand());
 
 const rowNumber = (item: Item) =>
-  item.parent ? "↳" : String(items.filter((other) => other.section === item.section && !other.parent).indexOf(item) + 1).padStart(2, "0");
+  item.parent ? "" : String(items.filter((other) => other.section === item.section && !other.parent).indexOf(item) + 1).padStart(2, "0");
 ---
 
 <html lang="en">
@@ -47,52 +47,54 @@ const rowNumber = (item: Item) =>
             <ul class="items">
               {items.filter((item) => item.section === section.id).map((item) => (
                 <li class:list={["item", { "item-child": item.parent }]}>
-                  <button class="item-trigger" type="button" data-item={item.id} aria-expanded="false" aria-controls={`details-${item.id}`}>
-                    <span class="item-index">{rowNumber(item)}</span>
-                    <span class="item-title">{item.title}</span>
-                    {(section.rolesInRows || item.parent) && item.role && <span class="item-row-role">{item.role}</span>}
-                    {item.current && <span class="current-dot" role="img" aria-label="Current" title="Current"></span>}
-                    <span class="item-meta">{item.when} · {places[item.place].name}</span>
-                  </button>
-                  <div class="item-details" id={`details-${item.id}`}>
-                    <div class="item-more">
-                      {item.photos && (
-                        <div class="photos">
-                          {item.photos.map((photo) => (
-                            <img src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
-                          ))}
+                  <div class="item-body">
+                    <button class="item-trigger" type="button" data-item={item.id} aria-expanded="false" aria-controls={`details-${item.id}`}>
+                      <span class="item-index">{rowNumber(item)}</span>
+                      <span class="item-title">{item.title}</span>
+                      {section.rolesInRows && item.role && <span class="item-row-role">{item.role}</span>}
+                      {item.current && <span class="current-dot" role="img" aria-label="Current" title="Current"></span>}
+                      <span class="item-meta">{item.when} · {places[item.place].name}</span>
+                    </button>
+                    <div class="item-details" id={`details-${item.id}`}>
+                      <div class="item-more">
+                        {item.photos && (
+                          <div class="photos">
+                            {item.photos.map((photo) => (
+                              <img src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+                            ))}
+                          </div>
+                        )}
+                        {item.role && <p class="item-role">{item.role}</p>}
+                        {item.stat && (
+                          <div class="stat">
+                            <p class="stat-label">{item.stat.label}</p>
+                            <p class="stat-value">{item.stat.value}</p>
+                            {item.stat.grades && (
+                              <table class="grades">
+                                <caption class="grades-caption">{item.stat.grades.caption}</caption>
+                                <tbody>
+                                  {item.stat.grades.rows.map(({ grade, subject }) => (
+                                    <tr><td class="grade-subject">{subject}</td><td class="grade-mark">{grade}</td></tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            )}
+                          </div>
+                        )}
+                        <p>{item.summary}</p>
+                        <div class="story">
+                          {item.story.map((paragraph) => <p>{paragraph}</p>)}
                         </div>
-                      )}
-                      {item.role && <p class="item-role">{item.role}</p>}
-                      {item.stat && (
-                        <div class="stat">
-                          <p class="stat-label">{item.stat.label}</p>
-                          <p class="stat-value">{item.stat.value}</p>
-                          {item.stat.grades && (
-                            <table class="grades">
-                              <caption class="grades-caption">{item.stat.grades.caption}</caption>
-                              <tbody>
-                                {item.stat.grades.rows.map(({ grade, subject }) => (
-                                  <tr><td class="grade-subject">{subject}</td><td class="grade-mark">{grade}</td></tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          )}
-                        </div>
-                      )}
-                      <p>{item.summary}</p>
-                      <div class="story">
-                        {item.story.map((paragraph) => <p>{paragraph}</p>)}
+                        {item.list && (
+                          <ul class="entries">
+                            {item.list.map(({ title, detail }) => (
+                              <li><span class="entry-title">{title}</span>{detail && <span class="entry-detail">{detail}</span>}</li>
+                            ))}
+                          </ul>
+                        )}
                       </div>
-                      {item.list && (
-                        <ul class="entries">
-                          {item.list.map(({ title, detail }) => (
-                            <li><span class="entry-title">{title}</span>{detail && <span class="entry-detail">{detail}</span>}</li>
-                          ))}
-                        </ul>
-                      )}
+                      {item.link && <a href={item.link.href}>{item.link.label} →</a>}
                     </div>
-                    {item.link && <a href={item.link.href}>{item.link.label} →</a>}
                   </div>
                 </li>
               ))}

@@ -16,10 +16,10 @@ export const places: Record<PlaceId, Place> = {
   waikato: { name: "Waikato", coords: [175.28, -37.79] },
   sydney: { name: "Sydney", coords: [151.21, -33.87] },
   stJohns: { name: "Camperdown", coords: [151.181822, -33.887987], within: "sydney", detail: { scene: "camperdown", group: "stJohns" } },
-  usydCampus: { name: "Camperdown", coords: [151.188796, -33.885796], within: "sydney", detail: { scene: "camperdown", group: "usyd" } },
+  usydCampus: { name: "Camperdown", coords: [151.187527, -33.888894], within: "sydney", detail: { scene: "camperdown", group: "usyd" } },
   stLeonards: { name: "St Leonards", coords: [151.194362, -33.8231], within: "sydney", detail: { scene: "stLeonards", group: "cAndI" } },
   aucklandCbd: { name: "Auckland CBD", coords: [174.767721, -36.847218], within: "auckland", detail: { scene: "aucklandCbd", group: "m2x" } },
-  otahuhu: { name: "Ōtāhuhu", coords: [174.836976, -36.958937], within: "auckland", detail: { scene: "otahuhu", group: "kings" } },
+  otahuhu: { name: "Ōtāhuhu", coords: [174.839791, -36.955836], within: "auckland", detail: { scene: "otahuhu", group: "kings" } },
   huayTong: { name: "Huay Tong", coords: [98.98, 19.2] },
 };
 
@@ -55,9 +55,11 @@ export const viewForPlace: Record<PlaceId, ViewId> = {
 
 export interface DetailData {
   origin: LonLat;
+  radius: number;
   buildings: { h: number; ring: number[]; group?: string }[];
   roads: number[][];
   green: number[][];
+  areas?: Record<string, number[]>;
 }
 
 const asDetail = (module: { default: unknown }) => module.default as DetailData;
@@ -253,7 +255,7 @@ export const items: Item[] = [
     role: "BE (Hons) / BCom · Software Engineering and Finance",
     when: "2024 – 2028",
     place: "usydCampus",
-    summary: "Third year, specialising in Software Engineering and Finance.",
+    summary: "Third year Software Engineering & Finance Student",
     stat: { label: "WAM", value: "88%" },
     story: [],
     list: [
