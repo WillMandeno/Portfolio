@@ -100,7 +100,7 @@ export interface Grade {
 export interface Stat {
   label: string;
   value: string;
-  grades?: { caption: string; rows: Grade[] };
+  grades?: { label: string; rows: Grade[] };
 }
 
 export interface Photo {
@@ -159,11 +159,11 @@ export const items: Item[] = [
     summary: "Tutoring STEM and Commerce subjects.",
     story: [],
     list: [
-      { title: "INFO1113", detail: "Object Oriented Programming in Java" },
-      { title: "ELEC1601", detail: "Introduction to Computer Systems" },
-      { title: "BUSS1040", detail: "Economics for Business Decision Making" },
-      { title: "BUSS1030", detail: "Accounting for Business Decision Making" },
-      { title: "FINC2011", detail: "Corporate Finance I" },
+      { title: "Object Oriented Programming in Java", detail: "INFO1113" },
+      { title: "Introduction to Computer Systems", detail: "ELEC1601" },
+      { title: "Economics for Business Decision Making", detail: "BUSS1040" },
+      { title: "Accounting for Business Decision Making", detail: "BUSS1030" },
+      { title: "Corporate Finance I", detail: "FINC2011" },
     ],
   },
   {
@@ -198,6 +198,7 @@ export const items: Item[] = [
     place: "auckland",
     summary: "Ran a profitable business with my siblings.",
     story: ["Six summers importing berries from the Waikato to Auckland and selling them out of our garage."],
+    link: { label: "berrychristmas.co.nz", href: "https://berrychristmas.co.nz/" },
     route: { from: "waikato", to: "auckland" },
   },
   {
@@ -304,7 +305,7 @@ export const items: Item[] = [
       label: "Equivalent ATAR",
       value: "99.95",
       grades: {
-        caption: "Cambridge A Levels",
+        label: "Cambridge A Levels",
         rows: [
           { grade: "A*", subject: "Mathematics" },
           { grade: "A*", subject: "Physics" },

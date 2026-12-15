@@ -89,8 +89,7 @@ const rowNumber = (item: Item) =>
                             <p class="stat-label">{item.stat.label}</p>
                             <p class="stat-value">{item.stat.value}</p>
                             {item.stat.grades && (
-                              <table class="grades">
-                                <caption class="grades-caption">{item.stat.grades.caption}</caption>
+                              <table class="grades" aria-label={item.stat.grades.label}>
                                 <tbody>
                                   {item.stat.grades.rows.map(({ grade, subject }) => (
                                     <tr><td class="grade-subject">{subject}</td><td class="grade-mark">{grade}</td></tr>

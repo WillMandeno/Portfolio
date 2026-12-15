@@ -7,6 +7,7 @@ const FLIGHT_MIN_MS = 500;
 const FLIGHT_MAX_MS = 2600;
 const LEAVE_3D_MS = 1000;
 const ARRIVE_3D_MS = 1400;
+const NEARLY_THERE = 0.9;
 const PATH_SAMPLES = 120;
 const MIN_PATH_LENGTH = 0.01;
 const EARTH_RADIUS_M = 6378137;
@@ -83,7 +84,7 @@ function statBlock(stat: Stat): HTMLElement {
   block.append(element("p", "stat-label", stat.label), element("p", "stat-value", stat.value));
   if (stat.grades) {
     const table = element("table", "grades");
-    table.append(element("caption", "grades-caption", stat.grades.caption));
+    table.setAttribute("aria-label", stat.grades.label);
     const body = element("tbody", "");
     for (const { grade, subject } of stat.grades.rows) {
       const row = element("tr", "");
@@ -102,6 +103,7 @@ function photoStrip(photos: Photo[]): HTMLElement {
     const opener = element("button", "photo-open");
     opener.type = "button";
     opener.setAttribute("aria-label", "Open photo");
+    opener.style.setProperty("--ratio", String(width / height));
     const img = element("img", "");
     Object.assign(img, { src, alt: "", width, height, loading: "lazy", decoding: "async" });
     if (full) img.dataset.full = full;
@@ -136,8 +138,9 @@ function featureContent(item: Item | undefined): HTMLElement[] {
   if (!item) return [];
   const content: HTMLElement[] = [featureHeading(item)];
   if (item.photos) content.push(photoStrip(item.photos));
+  content.push(element("p", "feature-summary", item.summary));
   if (item.stat) content.push(statBlock(item.stat));
-  content.push(element("p", "feature-summary", item.summary), storyBlock(item));
+  content.push(storyBlock(item));
   if (item.list) content.push(entryList(item.list));
   if (item.link) {
     const link = element("a", "feature-link", item.link.label);
@@ -230,15 +233,36 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   let inFlight = false;
   let sceneSwitch: { sceneId: SceneId; fromPlace: PlaceId; fromGroup: string; fromAnchor: [number, number]; progress: number } | undefined;
   let stopSpin = () => {};
+  let calloutItem: Item | undefined;
+  let featureItem: Item | undefined;
   const loadingScenes = new Map<SceneId, Promise<DetailScene>>();
   const readyScenes = new Map<SceneId, DetailScene>();
   const yaws = new Map<SceneId, number>();
+  const panelHeights = new Map<string, number>();
   let drawnPlace: PlaceId | undefined;
 
+  const panelHeightOf = (item: Item) => {
+    const known = panelHeights.get(item.id);
+    if (known !== undefined) return known;
+    const probe = element("div", "map-feature");
+    probe.style.visibility = "hidden";
+    probe.setAttribute("aria-hidden", "true");
+    probe.append(...featureContent(item));
+    feature.after(probe);
+    const height = probe.offsetHeight;
+    probe.remove();
+    panelHeights.set(item.id, height);
+    return height;
+  };
+  /** The map height above the tallest panel of any item at this place, so every item there frames it the same way. */
+  const roomAbovePanels = (place: PlaceId) => {
+    const tallest = Math.max(...items.filter((item) => item.place === place).map(panelHeightOf));
+    return Math.max(map.height * 0.25, map.height - tallest - EDGE);
+  };
+
   const fullExtent = (): Extent => [[EDGE * 2, EDGE * 2], [map.width - EDGE * 2, map.height - EDGE * 2]];
-  const spaceAboveFeature = () => Math.max(map.height * 0.25, map.height - feature.offsetHeight - EDGE);
-  const focusExtent = (): Extent =>
-    wideLayout.matches ? [[EDGE * 2, EDGE * 6], [map.width * 0.4, spaceAboveFeature()]] : fullExtent();
+  const focusExtent = (place: PlaceId): Extent =>
+    wideLayout.matches ? [[EDGE * 2, EDGE * 6], [map.width * 0.4, roomAbovePanels(place)]] : fullExtent();
   const regionCard = (item: Item) => {
     const card = titleCallout(item);
     card.classList.add("is-compact");
@@ -255,16 +279,16 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const regionExtent = (item: Item): Extent => {
     if (!wideLayout.matches) return fullExtent();
     const top = regionCardBottom(item) + EDGE * 2;
-    return [[EDGE * 2, top], [map.width - EDGE * 2, Math.max(top + EDGE, spaceAboveFeature())]];
+    return [[EDGE * 2, top], [map.width - EDGE * 2, Math.max(top + EDGE, roomAbovePanels(item.place))]];
   };
 
   const hasCalloutBeside = () => wideLayout.matches;
-  const besideFrame = () => {
+  const besideFrame = (place: PlaceId) => {
     const right = hasCalloutBeside() ? map.width - CALLOUT_BESIDE_WIDTH - EDGE * 2 : map.width - EDGE;
-    return { left: EDGE, right, top: EDGE * 3, bottom: wideLayout.matches ? spaceAboveFeature() : map.height - EDGE };
+    return { left: EDGE, right, top: EDGE * 3, bottom: wideLayout.matches ? roomAbovePanels(place) : map.height - EDGE };
   };
-  const closeUpAnchor = (scene: DetailScene, group: string): [number, number] => {
-    const { left, right, top, bottom } = besideFrame();
+  const closeUpAnchor = (place: PlaceId, scene: DetailScene, group: string): [number, number] => {
+    const { left, right, top, bottom } = besideFrame(place);
     const fromTop = hasCalloutBeside() || scene.hasArea(group) ? BESIDE_ANCHOR_FROM_TOP : BUILDING_ANCHOR_FROM_TOP;
     return [hasCalloutBeside() ? (left + right) / 2 : map.width / 2, top + (bottom - top) * fromTop];
   };
@@ -277,7 +301,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   };
   const closeUpScale = (place: PlaceId, scene: DetailScene, group: string) => {
     const halfWidth = scene.closeUpHalfWidth(group);
-    const { left, right, top, bottom } = besideFrame();
+    const { left, right, top, bottom } = besideFrame(place);
     const across = (right - left) / 2 / halfWidth;
     const down = (bottom - top) / 2 / (halfWidth * Math.cos(DETAIL_PITCH));
     return Math.min(across, down) * metresPerRadian(place);
@@ -285,9 +309,10 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
 
   const targetCamera = (): Camera => {
     if (!selected) return overviewCamera();
-    const detail = readySceneOf(selected.place);
-    if (detail) return map.cameraAt(detail.scene.centreOf(detail.group), closeUpAnchor(detail.scene, detail.group), closeUpScale(selected.place, detail.scene, detail.group));
-    return map.cameraFor(viewForPlace[selected.place], places[selected.place].spans ? regionExtent(selected) : focusExtent());
+    const { place } = selected;
+    const detail = readySceneOf(place);
+    if (detail) return map.cameraAt(detail.scene.centreOf(detail.group), closeUpAnchor(place, detail.scene, detail.group), closeUpScale(place, detail.scene, detail.group));
+    return map.cameraFor(viewForPlace[place], places[place].spans ? regionExtent(selected) : focusExtent(place));
   };
 
   /** 0 far out, 1 at the place's 3D close-up, measured on the zoom scale. */
@@ -307,9 +332,9 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     sceneSwitch?.sceneId === sceneId && place === selected?.place ? sceneSwitch : undefined;
 
   const anchorFor = (place: PlaceId, sceneId: SceneId, scene: DetailScene, group: string): [number, number] => {
-    const target = closeUpAnchor(scene, group);
     const moving = switchWithin(sceneId, place);
-    if (!moving) return target;
+    if (!moving) return map.screenPoint(camera, scene.centreOf(group));
+    const target = closeUpAnchor(place, scene, group);
     const [fx, fy] = moving.fromAnchor;
     return [fx + (target[0] - fx) * moving.progress, fy + (target[1] - fy) * moving.progress];
   };
@@ -411,30 +436,39 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   };
 
   const hideCallouts = () => {
+    calloutItem = undefined;
     callouts.classList.remove("is-visible");
     callouts.replaceChildren();
   };
 
   const placeFeature = (item: Item | undefined) => {
-    feature.classList.remove("is-visible");
+    featureItem = item;
+    feature.classList.remove("is-visible", "is-closing");
     feature.replaceChildren(...featureContent(item));
   };
 
-  const revealFeature = () =>
+  const closeFeature = () => {
+    feature.classList.add("is-closing");
+    feature.classList.remove("is-visible");
+    Promise.allSettled(feature.getAnimations().map((animation) => animation.finished)).then(() => {
+      if (!selected && feature.classList.contains("is-closing")) placeFeature(undefined);
+    });
+  };
+
+  const revealFeature = (item: Item) =>
     requestAnimationFrame(() => {
-      if (!inFlight) feature.classList.add("is-visible");
+      if (selected === item) feature.classList.add("is-visible");
     });
 
-  const appendBeside = (card: HTMLElement, pin: [number, number]) => {
+  const appendBeside = (card: HTMLElement, pin: [number, number], place: PlaceId) => {
     card.style.maxWidth = `${CALLOUT_BESIDE_WIDTH}px`;
     card.classList.add("is-compact");
     callouts.append(card);
-    placeBeside(card, pin, besideFrame());
+    placeBeside(card, pin, besideFrame(place));
   };
 
-  const showCallouts = (item: Item) => {
-    hideCallouts();
-    if (!wideLayout.matches) return;
+  const drawCallouts = (item: Item) => {
+    callouts.replaceChildren();
     const spans = places[item.place].spans;
     if (spans) {
       const card = regionCard(item);
@@ -442,16 +476,14 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       card.style.left = `${(map.width - card.offsetWidth) / 2}px`;
       card.style.top = `${REGION_CARD_TOP}px`;
       callouts.prepend(spanLines(spans.map((place) => map.project(place)), card));
-      requestAnimationFrame(() => callouts.classList.add("is-visible"));
       return;
     }
     const card = titleCallout(item);
     const pin = pinFor(item);
     const shot = detailInView();
     if (shot?.place === item.place && hasCalloutBeside()) {
-      appendBeside(card, pin);
+      appendBeside(card, pin, item.place);
       callouts.prepend(leaderLine(pin, card, 1));
-      requestAnimationFrame(() => callouts.classList.add("is-visible"));
       return;
     }
     callouts.append(card);
@@ -462,7 +494,25 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     card.style.left = `${left}px`;
     card.style.top = `${top}px`;
     callouts.prepend(leaderLine(pin, card, side));
+  };
+
+  const showCallouts = (item: Item) => {
+    hideCallouts();
+    if (!wideLayout.matches) return;
+    calloutItem = item;
+    drawCallouts(item);
     requestAnimationFrame(() => callouts.classList.add("is-visible"));
+  };
+
+  const followCallouts = () => {
+    if (calloutItem) drawCallouts(calloutItem);
+  };
+
+  const arriveAt = (item: Item | undefined) => {
+    if (!item) return;
+    if (featureItem !== item) placeFeature(item);
+    showCallouts(item);
+    revealFeature(item);
   };
 
   const settleOn = (item: Item | undefined) => {
@@ -470,8 +520,6 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       hideCallouts();
       return followPageAccent();
     }
-    showCallouts(item);
-    revealFeature();
     spin();
   };
 
@@ -515,7 +563,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     return { duration, progress };
   };
 
-  const flyTo = (to: Camera, done: () => void) => {
+  const flyTo = (to: Camera, nearlyThere: () => void, done: () => void) => {
     cancelFlight();
     inFlight = true;
     if (map.width === 0) return;
@@ -525,15 +573,22 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       sceneSwitch = undefined;
       camera = to;
       render();
+      nearlyThere();
       return done();
     }
     const { duration, progress } = timeline(path, closenessAlong(drawnPlace), closenessAlong(selected?.place));
+    let isNearlyThere = false;
     const stop = tween(
       duration,
       (t) => {
         camera = path.at(progress(t));
         if (sceneSwitch) sceneSwitch.progress = easeInOut(t);
         render();
+        if (!isNearlyThere && easeInOut(t) >= NEARLY_THERE) {
+          isNearlyThere = true;
+          nearlyThere();
+        }
+        followCallouts();
       },
       () => {
         inFlight = false;
@@ -558,8 +613,9 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     const landing = selected;
     const leaving = shotOf(drawnPlace);
     sceneSwitch = undefined;
+    const land = () => flyTo(targetCamera(), () => arriveAt(landing), () => settleOn(landing));
     const scene = landing && sceneFor(landing.place);
-    if (!scene) return flyTo(targetCamera(), () => settleOn(landing));
+    if (!scene) return land();
     cancelFlight();
     inFlight = true;
     scene.then(() => {
@@ -569,7 +625,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       else if (leaving.group !== landing3D.group) {
         sceneSwitch = { sceneId: leaving.sceneId, fromPlace: leaving.place, fromGroup: leaving.group, fromAnchor: leaving.view.anchor, progress: 0 };
       }
-      flyTo(targetCamera(), () => settleOn(landing));
+      land();
     });
   };
 
@@ -597,12 +653,17 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     if (!isOpen && wasOpen && closing) triggerFor(closing).focus();
   };
 
+  /** A move to another place where a 3D scene is left or reached, so the flight outlasts the panel sliding out. */
+  const isLongMove = (from: Item | undefined, to: Item) =>
+    from !== undefined && from.place !== to.place && Boolean(places[from.place].detail || places[to.place].detail);
+
   const select = (item: Item | undefined) => {
     const previous = selected;
     selected = item?.id === selected?.id ? undefined : item;
     if (selected) useMapAccentOf(selected.section);
     markSelection();
-    placeFeature(selected);
+    if (!selected || (wideLayout.matches && isLongMove(previous, selected))) closeFeature();
+    else placeFeature(selected);
     updateSheet(previous);
     flyToTarget();
   };
@@ -633,12 +694,14 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
 
   const layout = () => {
     const wasHidden = map.width === 0;
+    panelHeights.clear();
     map.resize();
     stopSpin();
     if (wasHidden) camera = overviewCamera();
     if (inFlight) return flyToTarget();
     camera = targetCamera();
     render();
+    arriveAt(selected);
     settleOn(selected);
   };
   layout();
