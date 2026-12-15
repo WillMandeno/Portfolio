@@ -128,6 +128,8 @@ export interface Item {
   summary: string;
   story: string[];
   list?: ListEntry[];
+  /** Heading shown above the list on phones. */
+  listLabel?: string;
   stat?: Stat;
   link?: { label: string; href: string };
   photos?: Photo[];
@@ -267,6 +269,7 @@ export const items: Item[] = [
     summary: "Third year Software Engineering & Finance Student",
     stat: { label: "WAM", value: "88%" },
     story: [],
+    listLabel: "Awards",
     list: [
       { title: "Chancellor's Award Scholarship" },
       { title: "Dean's List for Academic Excellence", detail: "2024 & 2025" },
@@ -316,6 +319,7 @@ export const items: Item[] = [
       },
     },
     story: [],
+    listLabel: "Awards & leadership",
     list: [
       { title: "NZQA Scholarships in Calculus & Physics", detail: "2023" },
       { title: "First in Accounting", detail: "2021, 2022 & 2023" },

@@ -141,6 +141,7 @@ function featureContent(item: Item | undefined): HTMLElement[] {
   content.push(element("p", "feature-summary", item.summary));
   if (item.stat) content.push(statBlock(item.stat));
   content.push(storyBlock(item));
+  if (item.listLabel) content.push(element("p", "entries-label", item.listLabel));
   if (item.list) content.push(entryList(item.list));
   if (item.link) {
     const link = element("a", "feature-link", item.link.label);
