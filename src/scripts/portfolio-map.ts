@@ -16,9 +16,8 @@ const DETAIL_YAW = -0.5;
 const SPIN_RADIANS_PER_MS = 0.00006;
 const CALLOUT_GAP = 88;
 const EDGE = 20;
-const AREA_CALLOUT_WIDTH = 210;
-const REGION_CALLOUT_ROOM = 110;
-const AREA_ANCHOR_FROM_TOP = 0.5;
+const CALLOUT_BESIDE_WIDTH = 210;
+const BESIDE_ANCHOR_FROM_TOP = 0.5;
 const BUILDING_ANCHOR_FROM_TOP = 0.62;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -175,7 +174,7 @@ interface DetailShot {
 }
 
 function placeBeside(card: HTMLElement, pin: [number, number], frame: { right: number; top: number; bottom: number }): void {
-  const top = Math.min(frame.bottom - card.offsetHeight, Math.max(frame.top, pin[1] - card.offsetHeight / 2));
+  const top = Math.max(frame.top, Math.min(frame.bottom - card.offsetHeight, pin[1] - card.offsetHeight / 2));
   card.style.left = `${frame.right + EDGE}px`;
   card.style.top = `${top}px`;
 }
@@ -229,17 +228,17 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const focusExtent = (): Extent =>
     wideLayout.matches ? [[EDGE * 2, EDGE * 6], [map.width * 0.4, spaceAboveFeature()]] : fullExtent();
   const regionExtent = (): Extent =>
-    wideLayout.matches ? [[EDGE * 2, EDGE * 3 + REGION_CALLOUT_ROOM], [map.width - EDGE * 2, spaceAboveFeature()]] : fullExtent();
+    wideLayout.matches ? [[EDGE * 2, EDGE * 3], [besideFrame().right - EDGE, spaceAboveFeature()]] : fullExtent();
 
-  const hasCalloutBeside = (scene: DetailScene, group: string) => wideLayout.matches && scene.hasArea(group);
-  const closeUpFrame = (scene: DetailScene, group: string) => {
-    const right = hasCalloutBeside(scene, group) ? map.width - AREA_CALLOUT_WIDTH - EDGE * 2 : map.width - EDGE;
+  const hasCalloutBeside = () => wideLayout.matches;
+  const besideFrame = () => {
+    const right = hasCalloutBeside() ? map.width - CALLOUT_BESIDE_WIDTH - EDGE * 2 : map.width - EDGE;
     return { left: EDGE, right, top: EDGE * 3, bottom: wideLayout.matches ? spaceAboveFeature() : map.height - EDGE };
   };
   const closeUpAnchor = (scene: DetailScene, group: string): [number, number] => {
-    const { left, right, top, bottom } = closeUpFrame(scene, group);
-    const fromTop = scene.hasArea(group) ? AREA_ANCHOR_FROM_TOP : BUILDING_ANCHOR_FROM_TOP;
-    return [hasCalloutBeside(scene, group) ? (left + right) / 2 : map.width / 2, top + (bottom - top) * fromTop];
+    const { left, right, top, bottom } = besideFrame();
+    const fromTop = hasCalloutBeside() || scene.hasArea(group) ? BESIDE_ANCHOR_FROM_TOP : BUILDING_ANCHOR_FROM_TOP;
+    return [hasCalloutBeside() ? (left + right) / 2 : map.width / 2, top + (bottom - top) * fromTop];
   };
   const metresPerRadian = (place: PlaceId) => EARTH_RADIUS_M * Math.cos((places[place].coords[1] * Math.PI) / 180);
   const overviewCamera = () => map.cameraFor("overview", fullExtent());
@@ -250,7 +249,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   };
   const closeUpScale = (place: PlaceId, scene: DetailScene, group: string) => {
     const halfWidth = scene.closeUpHalfWidth(group);
-    const { left, right, top, bottom } = closeUpFrame(scene, group);
+    const { left, right, top, bottom } = besideFrame();
     const across = (right - left) / 2 / halfWidth;
     const down = (bottom - top) / 2 / (halfWidth * Math.cos(DETAIL_PITCH));
     return Math.min(across, down) * metresPerRadian(place);
@@ -380,25 +379,30 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     requestAnimationFrame(() => feature.classList.add("is-visible"));
   };
 
+  const appendBeside = (card: HTMLElement, pin: [number, number]) => {
+    card.style.maxWidth = `${CALLOUT_BESIDE_WIDTH}px`;
+    card.classList.add("is-beside");
+    callouts.append(card);
+    placeBeside(card, pin, besideFrame());
+  };
+
   const showCallouts = (item: Item) => {
     hideCallouts();
     if (!wideLayout.matches) return;
     const card = titleCallout(item);
     const spans = places[item.place].spans;
     if (spans) {
-      callouts.append(card);
-      card.style.left = `${(map.width - card.offsetWidth) / 2}px`;
-      card.style.top = `${EDGE * 3}px`;
-      callouts.prepend(spanLines(spans.map((place) => map.project(place)), card));
+      const pins = spans.map((place) => map.project(place));
+      const middle: [number, number] = [0, pins.reduce((sum, [, y]) => sum + y, 0) / pins.length];
+      appendBeside(card, middle);
+      callouts.prepend(spanLines(pins, card));
       requestAnimationFrame(() => callouts.classList.add("is-visible"));
       return;
     }
     const pin = pinFor(item);
     const shot = detailInView();
-    if (shot?.place === item.place && hasCalloutBeside(shot.scene, shot.group)) {
-      card.style.maxWidth = `${AREA_CALLOUT_WIDTH}px`;
-      callouts.append(card);
-      placeBeside(card, pin, closeUpFrame(shot.scene, shot.group));
+    if (shot?.place === item.place && hasCalloutBeside()) {
+      appendBeside(card, pin);
       callouts.prepend(leaderLine(pin, card, 1));
       requestAnimationFrame(() => callouts.classList.add("is-visible"));
       return;
