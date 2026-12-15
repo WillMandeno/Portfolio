@@ -224,6 +224,10 @@ function leaderLine(pin: [number, number], card: HTMLElement, side: 1 | -1): SVG
   return svg;
 }
 
+function downloadScenes(): void {
+  for (const download of Object.values(detailScenes)) download();
+}
+
 export function startPortfolioMap({ frame, canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
   const map = new PlaceMap(canvas, land);
   const itemsById = new Map(items.map((item) => [item.id, item]));
@@ -378,7 +382,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     const shot = detailInView();
     drawnPlace = shot?.place;
     frame.classList.toggle("has-detail", Boolean(shot));
-    const scene: MapScene = { camera, route: selected?.route, focus: selected?.place, hover: hover?.place };
+    const scene: MapScene = { camera, route: selected?.route, focus: selected?.place, hover: inFlight ? undefined : hover?.place };
     if (shot) {
       const moving = switchWithin(shot.sceneId, shot.place);
       const handover = moving && { from: moving.fromGroup, progress: moving.progress };
@@ -594,6 +598,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       () => {
         inFlight = false;
         sceneSwitch = undefined;
+        render();
         done();
       },
     );
@@ -724,4 +729,5 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     { threshold: 0.6 },
   );
   sections.forEach((section) => sectionWatcher.observe(section));
+  window.addEventListener("load", downloadScenes, { once: true });
 }

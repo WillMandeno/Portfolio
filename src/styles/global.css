@@ -148,7 +148,8 @@ a:focus-visible {
 }
 
 .hero .lede {
-  max-width: 24ch;
+  max-width: 36ch;
+  text-wrap: balance;
 }
 
 .hero-photo {
