@@ -9,6 +9,8 @@ const links = [
   { label: "CV", href: "/Will-Mandeno-CV.pdf" },
 ];
 
+const navLinks = [...sections.map((section) => ({ label: section.title, href: `#${section.id}` })), { label: "Contact", href: "#contact" }];
+
 const land = JSON.stringify(regionalLand());
 
 const rowNumber = (item: Item) =>
@@ -29,6 +31,15 @@ const rowNumber = (item: Item) =>
     <script is:inline>document.documentElement.classList.add("js");</script>
   </head>
   <body>
+    <nav class="site-nav" id="site-nav" aria-label="Sections">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <ul class="nav-links" id="nav-links">
+        {navLinks.map((link) => (
+          <li><a href={link.href}>{link.label}</a></li>
+        ))}
+      </ul>
+    </nav>
+
     <header class="hero snap-block">
       <div class="hero-text">
         <h1>Will Mandeno</h1>
@@ -48,7 +59,7 @@ const rowNumber = (item: Item) =>
     <main class="portfolio">
       <div class="sections">
         {sections.map((section) => (
-          <section class="section-block snap-block" data-section={section.id} data-accent={section.id} aria-labelledby={`section-${section.id}`}>
+          <section class="section-block snap-block" id={section.id} data-section={section.id} data-accent={section.id} aria-labelledby={`section-${section.id}`}>
             <h2 id={`section-${section.id}`}>{section.title}</h2>
             <ul class="items">
               {items.filter((item) => item.section === section.id).map((item) => (
@@ -124,7 +135,7 @@ const rowNumber = (item: Item) =>
       </div>
     </main>
 
-    <footer class="contact snap-block">
+    <footer class="contact snap-block" id="contact">
       <h2>Contact</h2>
       <ul class="links">
         <li class="contact-email">willmandeno@gmail.com</li>
@@ -151,6 +162,7 @@ const rowNumber = (item: Item) =>
       import { startPortfolioMap } from "../scripts/portfolio-map";
       import { startPhotoViewer } from "../scripts/photo-viewer";
       import { scrollOneBlockPerGesture } from "../scripts/section-scroll";
+      import { startSiteNav } from "../scripts/site-nav";
 
       const byId = <T extends HTMLElement>(id: string) => {
         const el = document.getElementById(id);
@@ -176,6 +188,11 @@ const rowNumber = (item: Item) =>
         next: byId<HTMLButtonElement>("viewer-next"),
       });
       scrollOneBlockPerGesture([...document.querySelectorAll<HTMLElement>(".snap-block")]);
+      startSiteNav({
+        nav: byId("site-nav"),
+        toggle: byId<HTMLButtonElement>("nav-toggle"),
+        links: [...document.querySelectorAll<HTMLAnchorElement>("#nav-links a")],
+      });
     </script>
   </body>
 </html>
