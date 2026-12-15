@@ -345,5 +345,9 @@ export const items: Item[] = [
     story: [
       "Through high school I played in The Expectation, an original band with six songs on Spotify and a songwriting competition win. I also played in a jazz combo, writing our own songs and competing at the Tauranga Youth Jazz Nationals, where we won awards for arranging and musicianship. These days I keep music going with a makeshift home recording studio and the occasional performance.",
     ],
+    photos: [
+      { src: "/images/music/bass.webp", alt: "Playing bass on stage under blue lights, in a gold satin shirt", width: 400, height: 601 },
+      { src: "/images/music/combo.webp", alt: "A school jazz combo on stage at a youth jazz competition", width: 1024, height: 621 },
+    ],
   },
 ];
