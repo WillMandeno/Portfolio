@@ -45,13 +45,16 @@ function pinLabel(id: PlaceId): string {
   return places[places[id].within ?? id].name.toUpperCase();
 }
 
-/** Every pin to draw, most important first; a place inside a city takes over that city's pin. */
+/** Every pin to draw, most important first; a place inside a city takes over that city's pin, and a focused region shows only the places it spans. */
 function shownPins(scene: MapScene): PlaceId[] {
   const active = [scene.focus, scene.hover, scene.route?.from, scene.route?.to].filter(
     (id): id is PlaceId => id !== undefined && !places[id].spans,
   );
   const takenOver = new Set(active.map((id) => places[id].within));
-  const cities = CITY_PINS.filter((city) => !takenOver.has(city) || active.includes(city));
+  const focusedRegion = scene.focus && places[scene.focus].spans;
+  const cities = CITY_PINS.filter(
+    (city) => (!takenOver.has(city) || active.includes(city)) && (!focusedRegion || focusedRegion.includes(city)),
+  );
   return [...new Set([...active, ...cities])];
 }
 
@@ -191,8 +194,8 @@ export class PlaceMap {
 
   cameraFor(view: ViewId, extent: Extent): Camera {
     const { west, south, east, north } = views[view];
-    const box = { type: "Polygon", coordinates: [[[west, south], [west, north], [east, north], [east, south], [west, south]]] };
-    const fitted = geoMercator().fitExtent(extent, box as any);
+    const corners = { type: "MultiPoint", coordinates: [[west, south], [west, north], [east, north], [east, south]] };
+    const fitted = geoMercator().fitExtent(extent, corners as any);
     return { center: fitted.invert!([this.width / 2, this.height / 2]) as LonLat, scale: fitted.scale() };
   }
 

@@ -31,10 +31,16 @@ const rowNumber = (item: Item) =>
     <header class="hero snap-block">
       <p class="eyebrow">Auckland → Sydney</p>
       <h1>Will Mandeno</h1>
-      <p class="lede">Software Engineering and Finance at the University of Sydney.</p>
+      <p class="lede">Software Engineering and Finance student at the University of Sydney.</p>
       <ul class="links">
         {links.map((link) => (
-          <li><span>{link.label}</span><a href={link.href}>{link.text}</a></li>
+          <li>
+            <a class="contact-link" href={link.href} target={link.href.startsWith("http") ? "_blank" : undefined} rel={link.href.startsWith("http") ? "noopener" : undefined}>
+              <span class="contact-label">{link.label}</span>
+              <span>{link.text}</span>
+              <svg class="link-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5 L9.5 2.5 M4 2.5 H9.5 V8" /></svg>
+            </a>
+          </li>
         ))}
       </ul>
     </header>
@@ -60,7 +66,9 @@ const rowNumber = (item: Item) =>
                         {item.photos && (
                           <div class="photos">
                             {item.photos.map((photo) => (
-                              <img src={photo.src} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+                              <button class="photo-open" type="button" aria-label={`Open photo: ${photo.alt}`}>
+                                <img src={photo.src} data-full={photo.full} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+                              </button>
                             ))}
                           </div>
                         )}
@@ -123,15 +131,31 @@ const rowNumber = (item: Item) =>
       <h2>Let's talk.</h2>
       <ul class="links">
         {links.map((link) => (
-          <li><span>{link.label}</span><a href={link.href}>{link.text}</a></li>
+          <li>
+            <a class="contact-link" href={link.href} target={link.href.startsWith("http") ? "_blank" : undefined} rel={link.href.startsWith("http") ? "noopener" : undefined}>
+              <span class="contact-label">{link.label}</span>
+              <span>{link.text}</span>
+              <svg class="link-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5 L9.5 2.5 M4 2.5 H9.5 V8" /></svg>
+            </a>
+          </li>
         ))}
       </ul>
       <p class="credits">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors and Natural Earth.</p>
     </footer>
 
+    <dialog class="photo-viewer" id="photo-viewer" aria-label="Photo">
+      <div class="viewer-stage">
+        <button class="viewer-button" id="viewer-previous" type="button" aria-label="Previous photo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" /></svg></button>
+        <img class="viewer-image" id="viewer-image" alt="" />
+        <button class="viewer-button" id="viewer-next" type="button" aria-label="Next photo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 L11 8 L6 13" /></svg></button>
+      </div>
+      <button class="viewer-button viewer-close" id="viewer-close" type="button" aria-label="Close photo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4 L12 12 M12 4 L4 12" /></svg></button>
+    </dialog>
+
     <script type="application/json" id="land-data" set:html={land} />
     <script>
       import { startPortfolioMap } from "../scripts/portfolio-map";
+      import { startPhotoViewer } from "../scripts/photo-viewer";
       import { scrollOneBlockPerGesture } from "../scripts/section-scroll";
 
       const byId = <T extends HTMLElement>(id: string) => {
@@ -149,6 +173,13 @@ const rowNumber = (item: Item) =>
         triggers: [...document.querySelectorAll<HTMLButtonElement>(".item-trigger")],
         sections: [...document.querySelectorAll<HTMLElement>("[data-section]")],
         land: JSON.parse(byId("land-data").textContent!),
+      });
+      startPhotoViewer({
+        viewer: byId<HTMLDialogElement>("photo-viewer"),
+        image: byId<HTMLImageElement>("viewer-image"),
+        close: byId<HTMLButtonElement>("viewer-close"),
+        previous: byId<HTMLButtonElement>("viewer-previous"),
+        next: byId<HTMLButtonElement>("viewer-next"),
       });
       scrollOneBlockPerGesture([...document.querySelectorAll<HTMLElement>(".snap-block")]);
     </script>

@@ -1,5 +1,6 @@
 import { geoArea } from "d3-geo";
 import { feature } from "topojson-client";
+import land110m from "world-atlas/land-110m.json";
 import land50m from "world-atlas/land-50m.json";
 import { mapDataBounds, type Bounds } from "../data/portfolio";
 
@@ -9,6 +10,16 @@ type Polygon = Ring[];
 
 const MAX_SEGMENT_DEGREES = 1;
 const MID_ATLANTIC_SEAM = -30;
+const BERING_STRAIT_SEAM = -168.5;
+const WORLD_BOUNDS: Bounds = { west: BERING_STRAIT_SEAM, south: -58, east: BERING_STRAIT_SEAM + 360, north: 84 };
+
+/** The world outside mapDataBounds, as boxes that tile it. */
+const AROUND_DETAILED: Bounds[] = [
+  { ...WORLD_BOUNDS, east: mapDataBounds.west },
+  { ...WORLD_BOUNDS, west: mapDataBounds.east },
+  { west: mapDataBounds.west, east: mapDataBounds.east, south: mapDataBounds.north, north: WORLD_BOUNDS.north },
+  { west: mapDataBounds.west, east: mapDataBounds.east, south: WORLD_BOUNDS.south, north: mapDataBounds.south },
+];
 
 const edges: { inside: (p: Point, b: Bounds) => boolean; cross: (a: Point, c: Point, b: Bounds) => Point }[] = [
   { inside: ([x], b) => x >= b.west, cross: (a, c, b) => atLon(a, c, b.west) },
@@ -60,8 +71,8 @@ function round(ring: Ring): Ring {
   return ring.map(([lon, lat]) => [Math.round(lon * 100) / 100, Math.round(lat * 100) / 100]);
 }
 
-function moveSeamToMidAtlantic(ring: Ring): Ring {
-  return ring.map(([lon, lat]) => [lon < MID_ATLANTIC_SEAM ? lon + 360 : lon, lat]);
+function withSeamAt(seam: number, ring: Ring): Ring {
+  return ring.map(([lon, lat]) => [lon < seam ? lon + 360 : lon, lat]);
 }
 
 function assertFacesOutward(polygon: Polygon, index: number): Polygon {
@@ -72,22 +83,29 @@ function assertFacesOutward(polygon: Polygon, index: number): Polygon {
   return polygon;
 }
 
-function clipPolygon(polygon: Polygon): Polygon {
-  const [outer, ...holes] = polygon.map((ring) => clipRing(moveSeamToMidAtlantic(ring), mapDataBounds));
+function clipPolygon(polygon: Polygon, seam: number, bounds: Bounds): Polygon {
+  const [outer, ...holes] = polygon.map((ring) => clipRing(withSeamAt(seam, ring), bounds));
   if (outer.length === 0) return [];
   return [outer, ...holes.filter((hole) => hole.length > 0)].map((ring) => round(densify(ring)));
 }
 
+function polygonsOf(topology: any): Polygon[] {
+  const land = feature(topology, topology.objects.land) as any;
+  return land.features.flatMap((f: any) => (f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates]));
+}
+
+function clippedLand(topology: any, seam: number, bounds: Bounds): Polygon[] {
+  return polygonsOf(topology)
+    .map((polygon) => clipPolygon(polygon, seam, bounds))
+    .filter((polygon) => polygon.length > 0);
+}
+
+/** Detailed land where the map zooms in, and coarse land for the rest of the world. */
 export function regionalLand() {
-  const world = feature(land50m as any, (land50m as any).objects.land) as any;
-  const polygons: Polygon[] = world.features.flatMap((f: any) =>
-    f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates],
-  );
+  const detailed = clippedLand(land50m, MID_ATLANTIC_SEAM, mapDataBounds);
+  const coarse = AROUND_DETAILED.flatMap((bounds) => clippedLand(land110m, BERING_STRAIT_SEAM, bounds));
   return {
     type: "MultiPolygon" as const,
-    coordinates: polygons
-      .map(clipPolygon)
-      .filter((polygon) => polygon.length > 0)
-      .map(assertFacesOutward),
+    coordinates: [...coarse, ...detailed].map(assertFacesOutward),
   };
 }

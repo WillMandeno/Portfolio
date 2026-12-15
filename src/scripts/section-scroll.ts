@@ -27,6 +27,7 @@ export function scrollOneBlockPerGesture(blocks: HTMLElement[]): void {
       if (!wideLayout.matches || event.ctrlKey || !isVerticalScroll) return;
       if (canScrollInside(event.target, event.deltaY)) return;
       event.preventDefault();
+      if (document.querySelector("dialog[open]")) return;
       const now = performance.now();
       if (now < lockedUntil) {
         lockedUntil = Math.max(lockedUntil, now + QUIET_MS);

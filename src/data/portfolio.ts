@@ -1,6 +1,6 @@
 export type LonLat = [number, number];
 
-export type PlaceId = "auckland" | "waikato" | "sydney" | "stJohns" | "usydCampus" | "stLeonards" | "aucklandCbd" | "otahuhu" | "huayTong" | "tasman";
+export type PlaceId = "auckland" | "waikato" | "sydney" | "stJohns" | "usydCampus" | "stLeonards" | "aucklandCbd" | "otahuhu" | "huayTong" | "tasman" | "worldwide";
 
 export type SceneId = "camperdown" | "stLeonards" | "aucklandCbd" | "otahuhu";
 
@@ -24,6 +24,7 @@ export const places: Record<PlaceId, Place> = {
   otahuhu: { name: "Ōtāhuhu", coords: [174.839791, -36.955836], within: "auckland", detail: { scene: "otahuhu", group: "kings" } },
   huayTong: { name: "Huay Tong", coords: [98.98, 19.2] },
   tasman: { name: "Auckland & Sydney", coords: [163.25, -36.25], spans: ["sydney", "auckland"] },
+  worldwide: { name: "Worldwide", coords: [97, 5], spans: [] },
 };
 
 export interface Bounds {
@@ -33,13 +34,14 @@ export interface Bounds {
   north: number;
 }
 
-export type ViewId = "overview" | "auckland" | "sydney" | "huayTong";
+export type ViewId = "overview" | "auckland" | "sydney" | "huayTong" | "world";
 
 export const views: Record<ViewId, Bounds> = {
   overview: { west: 147.5, south: -43.5, east: 179, north: -29 },
   auckland: { west: 173.4, south: -38.6, east: 176.4, north: -35.7 },
   sydney: { west: 149.6, south: -35, east: 152.6, north: -32.7 },
   huayTong: { west: 96.5, south: 16.8, east: 101.5, north: 21.4 },
+  world: { west: -12, south: -47, east: 180, north: 62 },
 };
 
 export const mapDataBounds: Bounds = { west: 85, south: -50, east: 180, north: 36 };
@@ -55,6 +57,7 @@ export const viewForPlace: Record<PlaceId, ViewId> = {
   otahuhu: "auckland",
   huayTong: "huayTong",
   tasman: "overview",
+  worldwide: "world",
 };
 
 export interface DetailData {
@@ -102,6 +105,8 @@ export interface Stat {
 
 export interface Photo {
   src: string;
+  /** A larger copy for the photo viewer, when one exists. */
+  full?: string;
   alt: string;
   width: number;
   height: number;
@@ -346,8 +351,25 @@ export const items: Item[] = [
       "Through high school I played in The Expectation, an original band with six songs on Spotify and a songwriting competition win. I also played in a jazz combo, writing our own songs and competing at the Tauranga Youth Jazz Nationals, where we won awards for arranging and musicianship. These days I keep music going with a makeshift home recording studio and the occasional performance.",
     ],
     photos: [
-      { src: "/images/music/bass.webp", alt: "Playing bass on stage under blue lights, in a gold satin shirt", width: 400, height: 601 },
-      { src: "/images/music/combo.webp", alt: "A school jazz combo on stage at a youth jazz competition", width: 1024, height: 621 },
+      { src: "/images/music/bass.webp", full: "/images/music/bass-full.webp", alt: "Playing bass on stage under blue lights, in a gold satin shirt", width: 400, height: 601 },
+      { src: "/images/music/combo.webp", full: "/images/music/combo-full.webp", alt: "A school jazz combo on stage at a youth jazz competition", width: 1024, height: 621 },
+    ],
+  },
+  {
+    id: "outdoors",
+    section: "outside",
+    title: "Outdoors",
+    when: "Ongoing",
+    place: "worldwide",
+    summary: "Sport and the outdoors are a big part of how I spend my time.",
+    story: [
+      "I play tennis and regularly train at the gym to stay fit. Back in New Zealand I mountain bike most weekends, and I try to fit a hike into every trip, most recently in Montenegro. I also scuba dive and go fishing whenever I get the chance.",
+    ],
+    photos: [
+      { src: "/images/outdoors/montenegro.webp", full: "/images/outdoors/montenegro-full.webp", alt: "Two hikers on a grassy ridge facing rocky peaks in Montenegro", width: 450, height: 600 },
+      { src: "/images/outdoors/biking.webp", full: "/images/outdoors/biking-full.webp", alt: "A black dog on a mountain bike trail through pine forest, seen over the handlebars", width: 450, height: 597 },
+      { src: "/images/outdoors/swim.webp", full: "/images/outdoors/swim-full.webp", alt: "Three friends swimming in a turquoise bay below limestone cliffs", width: 450, height: 600 },
+      { src: "/images/outdoors/gym.webp", full: "/images/outdoors/gym-full.webp", alt: "A rooftop lap pool at a Sydney gym on a clear morning", width: 450, height: 600 },
     ],
   },
 ];
