@@ -774,19 +774,19 @@ a:focus-visible {
     font-size: 1rem;
   }
 
-  .callout-title-card.is-beside {
+  .callout-title-card.is-compact {
     padding: 0.75rem 0.95rem 0.85rem;
   }
 
-  .callout-title-card.is-beside .callout-meta {
+  .callout-title-card.is-compact .callout-meta {
     font-size: 0.66rem;
   }
 
-  .callout-title-card.is-beside .callout-title {
+  .callout-title-card.is-compact .callout-title {
     font-size: clamp(1.2rem, 1.6vw, 1.55rem);
   }
 
-  .callout-title-card.is-beside .callout-role {
+  .callout-title-card.is-compact .callout-role {
     font-size: 0.9rem;
   }
 
