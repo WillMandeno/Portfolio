@@ -142,10 +142,12 @@ function sortInPlace<T>(items: T[], key: (item: T) => number): void {
   }
 }
 
-function dotPattern(ctx: CanvasRenderingContext2D, colour: string, ratio: number): CanvasPattern {
+function dotPattern(ctx: CanvasRenderingContext2D, colour: string, background: string, ratio: number): CanvasPattern {
   const tile = document.createElement("canvas");
   tile.width = tile.height = Math.round(DOT_TILE_PX * ratio);
   const tileCtx = tile.getContext("2d")!;
+  tileCtx.fillStyle = background;
+  tileCtx.fillRect(0, 0, tile.width, tile.height);
   tileCtx.fillStyle = colour;
   tileCtx.beginPath();
   tileCtx.arc(tile.width / 2, tile.height / 2, 0.75 * ratio, 0, Math.PI * 2);
@@ -308,7 +310,8 @@ export class DetailScene {
 
   private preparePatterns(ctx: CanvasRenderingContext2D, ratio: number): void {
     if (this.patterns?.ratio !== ratio) {
-      this.patterns = { wall: dotPattern(ctx, this.palette.wall, ratio), focus: dotPattern(ctx, this.palette.focus, ratio), ratio };
+      const { wall, focus, panel } = this.palette;
+      this.patterns = { wall: dotPattern(ctx, wall, panel, ratio), focus: dotPattern(ctx, focus, panel, ratio), ratio };
     }
   }
 
@@ -340,13 +343,20 @@ export class DetailScene {
     const tiltY = Math.cos(view.pitch);
     const [ax, ay] = view.anchor;
     const size = areaGroup ? AREA_DOT_PX : GROUND_DOT_PX;
+    const ratio = ctx.getTransform().a;
+    const right = ctx.canvas.width / ratio;
+    const bottom = ctx.canvas.height / ratio;
+    const fadedOut = (coverage * FADE_END) ** 2;
     ctx.fillStyle = areaGroup ? this.palette.focus : this.palette.ground;
     ctx.beginPath();
     for (const [x, y] of this.groundDotsAt(k, areaGroup)) {
       const dx = x - px;
       const dy = y - py;
-      if (Math.abs(dx) > coverage || Math.abs(dy) > coverage) continue;
-      ctx.rect(ax + dx * cos - dy * sin - size / 2, ay - (dx * sin + dy * cos) * tiltY - size / 2, size, size);
+      if (dx * dx + dy * dy > fadedOut) continue;
+      const sx = ax + dx * cos - dy * sin - size / 2;
+      const sy = ay - (dx * sin + dy * cos) * tiltY - size / 2;
+      if (sx < -size || sy < -size || sx > right || sy > bottom) continue;
+      ctx.rect(sx, sy, size, size);
     }
     ctx.fill();
   }
@@ -417,23 +427,23 @@ export class DetailScene {
 
   private drawBuilding(ctx: CanvasRenderingContext2D, project: Projector, building: Building, top: number, isFocus: boolean): void {
     if (top <= 0) return;
-    const walls = new Path2D();
     const { ring } = building;
+    const base = ring.map(([x, y]) => project(x, y, 0));
+    const roof = ring.map(([x, y]) => project(x, y, top));
+    ctx.beginPath();
     for (let i = 0; i < ring.length; i++) {
-      const [x1, y1] = ring[i];
-      const [x2, y2] = ring[(i + 1) % ring.length];
-      const corners = [project(x1, y1, 0), project(x2, y2, 0), project(x2, y2, top), project(x1, y1, top)];
-      const facesViewer = corners[1][0] > corners[0][0];
+      const next = (i + 1) % ring.length;
+      const facesViewer = base[next][0] > base[i][0];
       if (!facesViewer) continue;
-      walls.moveTo(...corners[0]);
-      for (const corner of corners.slice(1)) walls.lineTo(...corner);
-      walls.closePath();
+      ctx.moveTo(base[i][0], base[i][1]);
+      ctx.lineTo(base[next][0], base[next][1]);
+      ctx.lineTo(roof[next][0], roof[next][1]);
+      ctx.lineTo(roof[i][0], roof[i][1]);
+      ctx.closePath();
     }
-    ctx.fillStyle = this.palette.panel;
-    ctx.fill(walls);
     ctx.fillStyle = isFocus ? this.patterns!.focus : this.patterns!.wall;
-    ctx.fill(walls);
-    this.tracePolygon(ctx, ring.map(([x, y]) => project(x, y, top)));
+    ctx.fill();
+    this.tracePolygon(ctx, roof);
     ctx.fillStyle = isFocus ? this.palette.focusRoof : this.palette.roof;
     ctx.fill();
     ctx.strokeStyle = isFocus ? this.palette.focus : this.palette.edge;

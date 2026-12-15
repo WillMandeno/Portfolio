@@ -153,12 +153,18 @@ export function cameraPath(from: Camera, to: Camera, viewWidth: number): CameraP
   };
 }
 
+function resizeCanvas(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  if (ctx.canvas.width !== width) ctx.canvas.width = width;
+  if (ctx.canvas.height !== height) ctx.canvas.height = height;
+}
+
 export class PlaceMap {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly mask: CanvasRenderingContext2D;
   private readonly dotLayer: CanvasRenderingContext2D;
   private readonly landPlane: Path2D;
   private dotLayerKey = "";
+  private cachedDotPattern?: { key: string; pattern: CanvasPattern };
   private ratio = 1;
   private palette: Palette;
   private projection: GeoProjection = geoMercator();
@@ -263,8 +269,8 @@ export class PlaceMap {
 
   /** Paints one dot per land cell: a dot pattern cut to a one-pixel-per-cell land mask. */
   private paintDotLayer(x0: number, y0: number, cols: number, rows: number): void {
-    this.mask.canvas.width = cols;
-    this.mask.canvas.height = rows;
+    resizeCanvas(this.mask, cols, rows);
+    this.mask.clearRect(0, 0, cols, rows);
     const k = this.projection.scale() / DOT_SPACING;
     const [uc, vc] = toPlane(this.projection.center() as LonLat);
     this.mask.setTransform(k, 0, 0, -k, (this.width / 2 - x0) / DOT_SPACING - k * uc, (this.height / 2 - y0) / DOT_SPACING + k * vc);
@@ -276,8 +282,8 @@ export class PlaceMap {
 
     const cellPx = Math.round(DOT_SPACING * this.ratio);
     const layer = this.dotLayer;
-    layer.canvas.width = cols * cellPx;
-    layer.canvas.height = rows * cellPx;
+    resizeCanvas(layer, cols * cellPx, rows * cellPx);
+    layer.globalCompositeOperation = "copy";
     layer.fillStyle = this.dotPattern(cellPx);
     layer.fillRect(0, 0, layer.canvas.width, layer.canvas.height);
     layer.globalCompositeOperation = "destination-in";
@@ -287,6 +293,12 @@ export class PlaceMap {
   }
 
   private dotPattern(cellPx: number): CanvasPattern {
+    const key = `${cellPx}:${this.palette.dot}`;
+    if (this.cachedDotPattern?.key !== key) this.cachedDotPattern = { key, pattern: this.drawDotPattern(cellPx) };
+    return this.cachedDotPattern.pattern;
+  }
+
+  private drawDotPattern(cellPx: number): CanvasPattern {
     const tile = document.createElement("canvas");
     tile.width = tile.height = cellPx;
     const tileCtx = tile.getContext("2d")!;
