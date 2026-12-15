@@ -107,7 +107,6 @@ export interface Photo {
   src: string;
   /** A larger copy for the photo viewer, when one exists. */
   full?: string;
-  alt: string;
   width: number;
   height: number;
 }
@@ -269,9 +268,7 @@ export const items: Item[] = [
     story: [],
     list: [
       { title: "Chancellor's Award Scholarship" },
-      { title: "Meurer Prize for Excellence in First Year", detail: "2024" },
       { title: "Dean's List for Academic Excellence", detail: "2024 & 2025" },
-      { title: "Thomas Lynch Scholarship", detail: "2026" },
       { title: "Dalyell Scholar" },
       { title: "JP Morgan Investment Banking Case Competition", detail: "2025" },
     ],
@@ -287,6 +284,12 @@ export const items: Item[] = [
     summary: "My home for three years: a residential college on the edge of campus.",
     story: [
       "Johns is where I built my network in Sydney and made lifelong friends. College life was rich in culture, from formals to inter-college sport and music competitions, and in 2026 I was on the House Committee as External Affairs Secretary.",
+    ],
+    list: [
+      { title: "Meurer Prize for highest first-year WAM", detail: "2024" },
+      { title: "J. G. Dalley Prize for Proficiency in a subject", detail: "2025" },
+      { title: "Thomas Lynch Scholarship", detail: "2026" },
+      { title: "Member of House Committee", detail: "2026" },
     ],
   },
   {
@@ -334,9 +337,9 @@ export const items: Item[] = [
       "Instructions were often brief due to a language barrier, so much of the learning came from watching and working closely alongside a local builder, Takae. Everyone in the village was welcoming and constantly smiling, which made it a grounding and deeply rewarding experience.",
     ],
     photos: [
-      { src: "/images/huay-tong/building.webp", alt: "Volunteers tying rebar for the tank walls under a shade cloth", width: 360, height: 480 },
-      { src: "/images/huay-tong/tank.webp", alt: "A finished concrete water tank, full of water", width: 360, height: 480 },
-      { src: "/images/huay-tong/team.webp", alt: "The volunteer team with locals in front of the village greenhouses", width: 1024, height: 768 },
+      { src: "/images/huay-tong/building.webp", width: 360, height: 480 },
+      { src: "/images/huay-tong/tank.webp", width: 360, height: 480 },
+      { src: "/images/huay-tong/team.webp", width: 1024, height: 768 },
     ],
   },
   {
@@ -351,8 +354,8 @@ export const items: Item[] = [
       "Through high school I played in The Expectation, an original band with six songs on Spotify and a songwriting competition win. I also played in a jazz combo, writing our own songs and competing at the Tauranga Youth Jazz Nationals, where we won awards for arranging and musicianship. These days I keep music going with a makeshift home recording studio and the occasional performance.",
     ],
     photos: [
-      { src: "/images/music/bass.webp", full: "/images/music/bass-full.webp", alt: "Playing bass on stage under blue lights, in a gold satin shirt", width: 400, height: 601 },
-      { src: "/images/music/combo.webp", full: "/images/music/combo-full.webp", alt: "A school jazz combo on stage at a youth jazz competition", width: 1024, height: 621 },
+      { src: "/images/music/bass.webp", full: "/images/music/bass-full.webp", width: 400, height: 601 },
+      { src: "/images/music/combo.webp", full: "/images/music/combo-full.webp", width: 1024, height: 621 },
     ],
   },
   {
@@ -366,10 +369,10 @@ export const items: Item[] = [
       "I play tennis and regularly train at the gym to stay fit. Back in New Zealand I mountain bike most weekends, and I try to fit a hike into every trip, most recently in Montenegro. I also scuba dive and go fishing whenever I get the chance.",
     ],
     photos: [
-      { src: "/images/outdoors/montenegro.webp", full: "/images/outdoors/montenegro-full.webp", alt: "Two hikers on a grassy ridge facing rocky peaks in Montenegro", width: 450, height: 600 },
-      { src: "/images/outdoors/biking.webp", full: "/images/outdoors/biking-full.webp", alt: "A black dog on a mountain bike trail through pine forest, seen over the handlebars", width: 450, height: 597 },
-      { src: "/images/outdoors/swim.webp", full: "/images/outdoors/swim-full.webp", alt: "Three friends swimming in a turquoise bay below limestone cliffs", width: 450, height: 600 },
-      { src: "/images/outdoors/gym.webp", full: "/images/outdoors/gym-full.webp", alt: "A rooftop lap pool at a Sydney gym on a clear morning", width: 450, height: 600 },
+      { src: "/images/outdoors/montenegro.webp", full: "/images/outdoors/montenegro-full.webp", width: 450, height: 600 },
+      { src: "/images/outdoors/biking.webp", full: "/images/outdoors/biking-full.webp", width: 450, height: 597 },
+      { src: "/images/outdoors/swim.webp", full: "/images/outdoors/swim-full.webp", width: 450, height: 600 },
+      { src: "/images/outdoors/gym.webp", full: "/images/outdoors/gym-full.webp", width: 450, height: 600 },
     ],
   },
 ];

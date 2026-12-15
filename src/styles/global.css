@@ -81,7 +81,6 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
-.eyebrow,
 .item-index,
 .item-meta,
 .contact-label,
@@ -323,13 +322,18 @@ a:focus-visible {
   font-size: clamp(1.3rem, 2vw, 1.85rem);
 }
 
+.item-trigger:has(.current-dot) {
+  position: relative;
+  padding-right: 2.75rem;
+}
+
 .current-dot {
-  grid-column: 3;
-  grid-row: 1 / -1;
-  align-self: center;
+  position: absolute;
+  top: 50%;
+  right: 1.25rem;
+  translate: 0 -50%;
   width: 0.55rem;
   height: 0.55rem;
-  margin-right: 0.5rem;
   border-radius: 50%;
   background: var(--accent);
   animation: current-pulse 2.4s ease-out infinite;
@@ -439,7 +443,7 @@ a:focus-visible {
   all: unset;
   display: block;
   min-width: 0;
-  cursor: zoom-in;
+  cursor: pointer;
   border-radius: 8px;
 }
 

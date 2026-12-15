@@ -15,7 +15,6 @@ export function startPhotoViewer({ viewer, image, close, previous, next }: Photo
     index = (at + photos.length) % photos.length;
     const photo = photos[index];
     image.src = photo.dataset.full ?? photo.src;
-    image.alt = photo.alt;
     const isSingle = photos.length < 2;
     previous.hidden = isSingle;
     next.hidden = isSingle;

@@ -29,7 +29,6 @@ const rowNumber = (item: Item) =>
   </head>
   <body>
     <header class="hero snap-block">
-      <p class="eyebrow">Auckland → Sydney</p>
       <h1>Will Mandeno</h1>
       <p class="lede">Software Engineering and Finance student at the University of Sydney.</p>
       <ul class="links">
@@ -66,8 +65,8 @@ const rowNumber = (item: Item) =>
                         {item.photos && (
                           <div class="photos">
                             {item.photos.map((photo) => (
-                              <button class="photo-open" type="button" aria-label={`Open photo: ${photo.alt}`}>
-                                <img src={photo.src} data-full={photo.full} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+                              <button class="photo-open" type="button" aria-label="Open photo">
+                                <img src={photo.src} data-full={photo.full} alt="" width={photo.width} height={photo.height} loading="lazy" decoding="async" />
                               </button>
                             ))}
                           </div>

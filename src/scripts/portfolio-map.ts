@@ -98,12 +98,12 @@ function statBlock(stat: Stat): HTMLElement {
 
 function photoStrip(photos: Photo[]): HTMLElement {
   const strip = element("div", "photos");
-  for (const { src, full, alt, width, height } of photos) {
+  for (const { src, full, width, height } of photos) {
     const opener = element("button", "photo-open");
     opener.type = "button";
-    opener.setAttribute("aria-label", `Open photo: ${alt}`);
+    opener.setAttribute("aria-label", "Open photo");
     const img = element("img", "");
-    Object.assign(img, { src, alt, width, height, loading: "lazy", decoding: "async" });
+    Object.assign(img, { src, alt: "", width, height, loading: "lazy", decoding: "async" });
     if (full) img.dataset.full = full;
     opener.append(img);
     strip.append(opener);
