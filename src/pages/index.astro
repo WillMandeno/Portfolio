@@ -6,6 +6,7 @@ import { regionalLand } from "../lib/regional-land";
 const links = [
   { label: "LinkedIn", href: "https://www.linkedin.com/in/will-mandeno-671274273" },
   { label: "GitHub", href: "https://github.com/WillMandeno" },
+  { label: "CV", href: "/Will-Mandeno-CV.docx", download: true },
 ];
 
 const land = JSON.stringify(regionalLand());
@@ -36,7 +37,7 @@ const rowNumber = (item: Item) =>
           <li class="contact-email">willmandeno@gmail.com</li>
           {links.map((link) => (
             <li>
-              <a class="contact-link" href={link.href} target="_blank" rel="noopener">{link.label}</a>
+              <a class="contact-link" href={link.href} target={link.download ? undefined : "_blank"} rel={link.download ? undefined : "noopener"} download={link.download}>{link.label}</a>
             </li>
           ))}
         </ul>
@@ -129,7 +130,7 @@ const rowNumber = (item: Item) =>
         <li class="contact-email">willmandeno@gmail.com</li>
         {links.map((link) => (
           <li>
-            <a class="contact-link" href={link.href} target="_blank" rel="noopener">{link.label}</a>
+            <a class="contact-link" href={link.href} target={link.download ? undefined : "_blank"} rel={link.download ? undefined : "noopener"} download={link.download}>{link.label}</a>
           </li>
         ))}
       </ul>
