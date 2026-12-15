@@ -304,14 +304,19 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     };
   };
 
+  const shotOf = (place: PlaceId | undefined): DetailShot | undefined => {
+    const detail = place && readySceneOf(place);
+    if (!place || !detail) return undefined;
+    const moving = switchWithin(detail.sceneId, place);
+    const near = Math.max(closeness(place, detail.scene, detail.group), moving ? closeness(moving.fromPlace, detail.scene, moving.fromGroup) : 0);
+    const focus = map.screenPoint(camera, detail.scene.centreOf(detail.group));
+    return near > 0 && isOnCanvas(focus) ? detailShot(place, detail.sceneId, detail.scene, detail.group, near) : undefined;
+  };
+
   const detailInView = (): DetailShot | undefined => {
     for (const place of new Set([selected?.place, drawnPlace])) {
-      const detail = place && readySceneOf(place);
-      if (!place || !detail) continue;
-      const moving = switchWithin(detail.sceneId, place);
-      const near = Math.max(closeness(place, detail.scene, detail.group), moving ? closeness(moving.fromPlace, detail.scene, moving.fromGroup) : 0);
-      const focus = map.screenPoint(camera, detail.scene.centreOf(detail.group));
-      if (near > 0 && isOnCanvas(focus)) return detailShot(place, detail.sceneId, detail.scene, detail.group, near);
+      const shot = shotOf(place);
+      if (shot) return shot;
     }
     return undefined;
   };
@@ -496,7 +501,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     hideCallouts();
     unwindYaws();
     const landing = selected;
-    const leaving = detailInView();
+    const leaving = shotOf(drawnPlace);
     sceneSwitch = undefined;
     const scene = landing && sceneFor(landing.place);
     if (!scene) return flyTo(targetCamera(), () => settleOn(landing));
