@@ -375,6 +375,20 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     return loadingScenes.get(detail.scene);
   };
 
+  const useMapAccentOf = (section: string) => {
+    if (frame.dataset.accent === section) return;
+    frame.dataset.accent = section;
+    map.refreshPalette();
+    const palette = readDetailPalette(canvas);
+    for (const scene of readyScenes.values()) scene.setPalette(palette);
+    render();
+  };
+
+  const followPageAccent = () => {
+    const section = document.body.dataset.accent;
+    if (section) useMapAccentOf(section);
+  };
+
   const pinFor = (item: Item): [number, number] => {
     const shot = detailInView();
     return shot?.place === item.place ? shot.scene.focusTop(shot.view, shot.group) : map.project(item.place);
@@ -401,11 +415,15 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     callouts.replaceChildren();
   };
 
-  const showFeature = (item: Item | undefined) => {
+  const placeFeature = (item: Item | undefined) => {
     feature.classList.remove("is-visible");
     feature.replaceChildren(...featureContent(item));
-    requestAnimationFrame(() => feature.classList.add("is-visible"));
   };
+
+  const revealFeature = () =>
+    requestAnimationFrame(() => {
+      if (!inFlight) feature.classList.add("is-visible");
+    });
 
   const appendBeside = (card: HTMLElement, pin: [number, number]) => {
     card.style.maxWidth = `${CALLOUT_BESIDE_WIDTH}px`;
@@ -448,8 +466,12 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   };
 
   const settleOn = (item: Item | undefined) => {
-    if (!item) return hideCallouts();
+    if (!item) {
+      hideCallouts();
+      return followPageAccent();
+    }
     showCallouts(item);
+    revealFeature();
     spin();
   };
 
@@ -578,8 +600,9 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const select = (item: Item | undefined) => {
     const previous = selected;
     selected = item?.id === selected?.id ? undefined : item;
+    if (selected) useMapAccentOf(selected.section);
     markSelection();
-    showFeature(selected);
+    placeFeature(selected);
     updateSheet(previous);
     flyToTarget();
   };
@@ -619,29 +642,20 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     settleOn(selected);
   };
   layout();
-  showFeature(undefined);
   new ResizeObserver(layout).observe(canvas);
   wideLayout.addEventListener("change", () => {
     updateSheet();
     layout();
   });
 
-  const useAccentOf = (section: string) => {
-    if (document.body.dataset.accent === section) return;
-    document.body.dataset.accent = section;
-    map.refreshPalette();
-    const palette = readDetailPalette(canvas);
-    for (const scene of readyScenes.values()) scene.setPalette(palette);
-    render();
-  };
-
   const sectionWatcher = new IntersectionObserver(
     (entries) => {
       const entering = entries.find((entry) => entry.isIntersecting);
       if (!entering) return;
       const section = (entering.target as HTMLElement).dataset.section!;
-      useAccentOf(section);
+      document.body.dataset.accent = section;
       if (selected && selected.section !== section) select(undefined);
+      else if (!inFlight) useMapAccentOf(section);
     },
     { threshold: 0.6 },
   );
