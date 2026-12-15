@@ -4,9 +4,8 @@ import { items, places, sections, type Item } from "../data/portfolio";
 import { regionalLand } from "../lib/regional-land";
 
 const links = [
-  { label: "Email", href: "mailto:willmandeno@gmail.com", text: "willmandeno@gmail.com" },
-  { label: "LinkedIn", href: "https://www.linkedin.com/in/will-mandeno-671274273", text: "in/will-mandeno" },
-  { label: "GitHub", href: "https://github.com/WillMandeno", text: "WillMandeno" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/will-mandeno-671274273" },
+  { label: "GitHub", href: "https://github.com/WillMandeno" },
 ];
 
 const land = JSON.stringify(regionalLand());
@@ -25,30 +24,31 @@ const rowNumber = (item: Item) =>
       content="Will Mandeno: Software Engineering and Finance student at the University of Sydney, building quant research tools, systems software and full-stack apps."
     />
     <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script is:inline>document.documentElement.classList.add("js");</script>
   </head>
   <body>
     <header class="hero snap-block">
-      <h1>Will Mandeno</h1>
-      <p class="lede">Software Engineering and Finance student at the University of Sydney.</p>
-      <ul class="links">
-        {links.map((link) => (
-          <li>
-            <a class="contact-link" href={link.href} target={link.href.startsWith("http") ? "_blank" : undefined} rel={link.href.startsWith("http") ? "noopener" : undefined}>
-              <span class="contact-label">{link.label}</span>
-              <span>{link.text}</span>
-              <svg class="link-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5 L9.5 2.5 M4 2.5 H9.5 V8" /></svg>
-            </a>
-          </li>
-        ))}
-      </ul>
+      <div class="hero-text">
+        <h1>Will Mandeno</h1>
+        <p class="lede">Software Engineering and Finance student at the University of Sydney.</p>
+        <ul class="links">
+          <li class="contact-email">willmandeno@gmail.com</li>
+          {links.map((link) => (
+            <li>
+              <a class="contact-link" href={link.href} target="_blank" rel="noopener">{link.label}</a>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <img class="hero-photo" src="/images/hero/will.webp" width="1800" height="1200" alt="Will Mandeno" fetchpriority="high" />
     </header>
 
     <main class="portfolio">
       <div class="sections">
         {sections.map((section) => (
           <section class="section-block snap-block" data-section={section.id} data-accent={section.id} aria-labelledby={`section-${section.id}`}>
-            <h2 id={`section-${section.id}`}>{section.title}.</h2>
+            <h2 id={`section-${section.id}`}>{section.title}</h2>
             <ul class="items">
               {items.filter((item) => item.section === section.id).map((item) => (
                 <li class:list={["item", { "item-child": item.parent }]}>
@@ -58,7 +58,7 @@ const rowNumber = (item: Item) =>
                       <span class="item-title">{item.title}</span>
                       {section.rolesInRows && item.role && <span class="item-row-role">{item.role}</span>}
                       {item.current && <span class="current-dot" role="img" aria-label="Current" title="Current"></span>}
-                      <span class="item-meta">{item.when} · {places[item.place].name}</span>
+                      <span class="item-meta"><span class="meta-when">{item.when}</span><span class="meta-place">{places[item.place].name}</span></span>
                     </button>
                     <div class="item-details" id={`details-${item.id}`}>
                       <div class="item-more">
@@ -114,10 +114,7 @@ const rowNumber = (item: Item) =>
         <div class="map-frame" id="map-frame">
           <canvas id="place-map" aria-hidden="true"></canvas>
           <div class="callouts" id="callouts"></div>
-          <div class="map-feature" id="map-feature" aria-live="polite" data-scroll-region>
-            <p class="feature-meta">Where it happened</p>
-            <p class="feature-title">Pick anything on the left.</p>
-          </div>
+          <div class="map-feature" id="map-feature" aria-live="polite" data-scroll-region></div>
           <p class="map-credit">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p>
           <button class="map-reset" id="map-reset" type="button" hidden>
             <span class="reset-wide">Back to overview</span><span class="reset-narrow">Close</span>
@@ -127,15 +124,12 @@ const rowNumber = (item: Item) =>
     </main>
 
     <footer class="contact snap-block">
-      <h2>Let's talk.</h2>
+      <h2>Contact</h2>
       <ul class="links">
+        <li class="contact-email">willmandeno@gmail.com</li>
         {links.map((link) => (
           <li>
-            <a class="contact-link" href={link.href} target={link.href.startsWith("http") ? "_blank" : undefined} rel={link.href.startsWith("http") ? "noopener" : undefined}>
-              <span class="contact-label">{link.label}</span>
-              <span>{link.text}</span>
-              <svg class="link-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5 L9.5 2.5 M4 2.5 H9.5 V8" /></svg>
-            </a>
+            <a class="contact-link" href={link.href} target="_blank" rel="noopener">{link.label}</a>
           </li>
         ))}
       </ul>

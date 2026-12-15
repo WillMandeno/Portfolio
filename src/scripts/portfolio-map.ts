@@ -125,7 +125,7 @@ function externalArrow(): SVGSVGElement {
 function featureHeading(item: Item): HTMLElement {
   const heading = element("div", "feature-heading");
   heading.append(
-    element("p", "feature-meta", `${item.when} · ${places[item.place].name}`),
+    metaLine(item, "feature-meta"),
     element("p", "feature-heading-title", item.title),
   );
   if (item.role) heading.append(element("p", "feature-role", item.role));
@@ -133,7 +133,7 @@ function featureHeading(item: Item): HTMLElement {
 }
 
 function featureContent(item: Item | undefined): HTMLElement[] {
-  if (!item) return [element("p", "feature-meta", "Where it happened"), element("p", "feature-title", "Pick anything on the left.")];
+  if (!item) return [];
   const content: HTMLElement[] = [featureHeading(item)];
   if (item.photos) content.push(photoStrip(item.photos));
   if (item.stat) content.push(statBlock(item.stat));
@@ -150,9 +150,15 @@ function featureContent(item: Item | undefined): HTMLElement[] {
   return content;
 }
 
+function metaLine(item: Item, className: string): HTMLElement {
+  const line = element("p", className);
+  line.append(element("span", "meta-when", item.when), element("span", "meta-place", places[item.place].name));
+  return line;
+}
+
 function titleCallout(item: Item): HTMLElement {
   const card = element("div", "callout-title-card");
-  card.append(element("p", "callout-meta", `${item.when} · ${places[item.place].name}`), element("p", "callout-title", item.title));
+  card.append(metaLine(item, "callout-meta"), element("p", "callout-title", item.title));
   if (item.role) card.append(element("p", "callout-role", item.role));
   return card;
 }
