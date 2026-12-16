@@ -28,6 +28,7 @@ const wideLayout = window.matchMedia("(min-width: 900px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export interface PortfolioMapElements {
+  panel: HTMLElement;
   frame: HTMLElement;
   canvas: HTMLCanvasElement;
   callouts: HTMLElement;
@@ -229,7 +230,7 @@ function downloadScenes(): void {
   for (const download of Object.values(detailScenes)) download();
 }
 
-export function startPortfolioMap({ frame, canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
+export function startPortfolioMap({ panel, frame, canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
   const map = new PlaceMap(canvas, land);
   const itemsById = new Map(items.map((item) => [item.id, item]));
   let camera: Camera;
@@ -243,6 +244,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   let featureItem: Item | undefined;
   const loadingScenes = new Map<SceneId, Promise<DetailScene>>();
   const readyScenes = new Map<SceneId, DetailScene>();
+  const scenesInOldColours = new Set<SceneId>();
+  let detailPalette = readDetailPalette(canvas);
   const yaws = new Map<SceneId, number>();
   const panelHeights = new Map<string, number>();
   let drawnPlace: PlaceId | undefined;
@@ -379,8 +382,18 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     return undefined;
   };
 
+  const repaintScene = (sceneId: SceneId) => {
+    if (!scenesInOldColours.delete(sceneId)) return;
+    readyScenes.get(sceneId)!.setPalette(detailPalette);
+  };
+
+  const repaintScenesOutOfView = (inView: SceneId | undefined) => {
+    for (const sceneId of scenesInOldColours) if (sceneId !== inView) repaintScene(sceneId);
+  };
+
   const render = () => {
     const shot = detailInView();
+    repaintScenesOutOfView(shot?.sceneId);
     drawnPlace = shot?.place;
     frame.classList.toggle("has-detail", Boolean(shot));
     const scene: MapScene = { camera, route: selected?.route, focus: selected?.place, hover: inFlight ? undefined : hover?.place };
@@ -397,7 +410,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     if (!detail) return undefined;
     if (!loadingScenes.has(detail.scene)) {
       const ready = detailScenes[detail.scene]().then((data) => {
-        const scene = new DetailScene(data, readDetailPalette(canvas));
+        const scene = new DetailScene(data, detailPalette);
         readyScenes.set(detail.scene, scene);
         return scene;
       });
@@ -410,8 +423,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     if (frame.dataset.accent === section) return;
     frame.dataset.accent = section;
     map.refreshPalette();
-    const palette = readDetailPalette(canvas);
-    for (const scene of readyScenes.values()) scene.setPalette(palette);
+    detailPalette = readDetailPalette(canvas);
+    for (const sceneId of readyScenes.keys()) scenesInOldColours.add(sceneId);
     render();
   };
 
@@ -458,7 +471,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const closeFeature = () => {
     feature.classList.add("is-closing");
     feature.classList.remove("is-visible");
-    Promise.allSettled(feature.getAnimations().map((animation) => animation.finished)).then(() => {
+    const leaving = [...feature.getAnimations(), ...panel.getAnimations()];
+    Promise.allSettled(leaving.map((animation) => animation.finished)).then(() => {
       if (!selected && feature.classList.contains("is-closing")) placeFeature(undefined);
     });
   };
@@ -518,7 +532,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
 
   const arriveAt = (item: Item | undefined) => {
     if (!item) return;
-    useMapAccentOf(item.section);
+    const detail = places[item.place].detail;
+    if (detail) repaintScene(detail.scene);
     if (featureItem !== item) placeFeature(item);
     showCallouts(item);
     revealFeature(item);
@@ -655,10 +670,26 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
 
   const triggerFor = (item: Item) => triggers.find((trigger) => trigger.dataset.item === item.id)!;
 
+  const closeSheet = () => {
+    if (wideLayout.matches) return document.body.classList.remove("sheet-open", "sheet-closing");
+    document.body.classList.add("sheet-closing");
+    Promise.allSettled(panel.getAnimations().map((animation) => animation.finished)).then(() => {
+      if (document.body.classList.contains("sheet-closing")) document.body.classList.remove("sheet-open", "sheet-closing");
+    });
+  };
+
+  const openSheet = () => {
+    document.body.classList.remove("sheet-closing");
+    document.body.classList.add("sheet-open");
+  };
+
+  const isSheetShowing = () => document.body.classList.contains("sheet-open") && !document.body.classList.contains("sheet-closing");
+
   const updateSheet = (closing?: Item) => {
     const isOpen = Boolean(selected) && !wideLayout.matches;
-    const wasOpen = document.body.classList.contains("sheet-open");
-    document.body.classList.toggle("sheet-open", isOpen);
+    const wasOpen = isSheetShowing();
+    if (isOpen) openSheet();
+    else if (wasOpen) closeSheet();
     if (isOpen && !wasOpen) reset.focus();
     if (!isOpen && wasOpen && closing) triggerFor(closing).focus();
   };
@@ -672,10 +703,11 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const select = (item: Item | undefined) => {
     const previous = selected;
     selected = item?.id === selected?.id ? undefined : item;
+    if (selected) useMapAccentOf(selected.section);
     markSelection();
+    updateSheet(previous);
     if (!selected || (wideLayout.matches && (isLongMove(previous, selected) || isFeatureClosing()))) closeFeature();
     else placeFeature(selected);
-    updateSheet(previous);
     flyToTarget();
   };
 
@@ -731,7 +763,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
       const section = (entering.target as HTMLElement).dataset.section!;
       document.body.dataset.accent = section;
       if (selected && selected.section !== section) select(undefined);
-      else if (!inFlight) useMapAccentOf(section);
+      useMapAccentOf(section);
     },
     { threshold: 0.6 },
   );

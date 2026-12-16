@@ -925,8 +925,20 @@ a:focus-visible {
   padding: 1.5rem var(--gutter) 3rem;
 }
 
+.sheet-closing .map-panel {
+  animation: sheet-out 0.25s ease-in forwards;
+  pointer-events: none;
+}
+
 @keyframes sheet-in {
   from {
+    transform: translateY(2rem);
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-out {
+  to {
     transform: translateY(2rem);
     opacity: 0;
   }
@@ -1416,7 +1428,8 @@ a:focus-visible {
     transition: none;
   }
 
-  .sheet-open .map-panel {
+  .sheet-open .map-panel,
+  .sheet-closing .map-panel {
     animation: none;
   }
 
