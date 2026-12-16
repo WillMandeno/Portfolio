@@ -1,7 +1,10 @@
+import { jumpTarget, jumpTo } from "./section-jump";
+
 interface SiteNavElements {
   nav: HTMLElement;
   toggle: HTMLButtonElement;
   links: HTMLAnchorElement[];
+  scrollCue: HTMLAnchorElement;
 }
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -12,7 +15,7 @@ function targetOf(link: HTMLAnchorElement): HTMLElement {
   return target;
 }
 
-export function startSiteNav({ nav, toggle, links }: SiteNavElements): void {
+export function startSiteNav({ nav, toggle, links, scrollCue }: SiteNavElements): void {
   const targets = links.map(targetOf);
 
   const setOpen = (open: boolean) => {
@@ -31,22 +34,37 @@ export function startSiteNav({ nav, toggle, links }: SiteNavElements): void {
   };
 
   const inView = new Set<Element>();
+  const followReadingLine = () => {
+    const current = targets.find((target) => inView.has(target));
+    const heading = jumpTarget();
+    if (heading && current !== heading) return;
+    markCurrent(current);
+  };
   const readingLine = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => (entry.isIntersecting ? inView.add(entry.target) : inView.delete(entry.target)));
-      markCurrent(targets.find((target) => inView.has(target)));
+      followReadingLine();
     },
     { rootMargin: "-30% 0px -70% 0px" },
   );
   targets.forEach((target) => readingLine.observe(target));
 
+  const jumpToSection = (target: HTMLElement) => {
+    markCurrent(target);
+    jumpTo(target, reducedMotion.matches ? "auto" : "smooth");
+  };
+
   links.forEach((link, i) =>
     link.addEventListener("click", (event) => {
       event.preventDefault();
       setOpen(false);
-      targets[i].scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
+      jumpToSection(targets[i]);
     }),
   );
+  scrollCue.addEventListener("click", (event) => {
+    event.preventDefault();
+    jumpToSection(targetOf(scrollCue));
+  });
 
   toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
   document.addEventListener("click", (event) => {

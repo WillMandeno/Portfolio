@@ -50,6 +50,13 @@
   --detail-focus-roof: #ff9fb94d;
 }
 
+.hero,
+.contact,
+.site-nav:not([data-accent]) {
+  --accent: var(--text);
+  --accent-soft: #e8eaee1a;
+}
+
 *,
 *::before,
 *::after {
@@ -168,6 +175,46 @@ a:focus-visible {
   mask-composite: intersect;
 }
 
+.scroll-cue {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .scroll-cue {
+    position: absolute;
+    left: calc(var(--gutter) - 0.5rem);
+    bottom: clamp(1.5rem, 5svh, 3rem);
+    z-index: 1;
+    display: block;
+    padding: 0.5rem;
+    color: var(--muted);
+    transition: color 0.2s ease;
+  }
+
+  .scroll-cue:hover,
+  .scroll-cue:focus-visible {
+    color: var(--text);
+  }
+
+  .scroll-cue svg {
+    display: block;
+    width: 1.5rem;
+    height: 2.5rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    animation: cue-drift 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes cue-drift {
+  50% {
+    transform: translateY(0.4rem);
+  }
+}
+
 @media (max-width: 899px) {
   .hero {
     justify-content: flex-end;
@@ -232,6 +279,51 @@ a:focus-visible {
   letter-spacing: -0.04em;
   line-height: 1;
   margin: 0 0 2rem;
+}
+
+.contact-mail,
+.contact-links .link-arrow {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .contact-links {
+    display: block;
+    border-bottom: 1px solid var(--faint);
+  }
+
+  .contact-links .contact-email {
+    display: none;
+  }
+
+  .contact-links .contact-mail {
+    display: block;
+  }
+
+  .contact-links .contact-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 0;
+    border-top: 1px solid var(--faint);
+    background: none;
+  }
+
+  .contact-links .link-arrow {
+    display: block;
+    color: var(--muted);
+    transition: color 0.2s ease;
+  }
+
+  .contact-links .contact-link:hover .link-arrow,
+  .contact-links .contact-link:focus-visible .link-arrow {
+    color: var(--accent);
+  }
+
+  .contact-detail {
+    color: var(--muted);
+  }
 }
 
 .credits {
@@ -1312,6 +1404,10 @@ a:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .scroll-cue svg {
+    animation: none;
+  }
+
   .item-trigger,
   .callouts,
   .map-feature,

@@ -1,6 +1,7 @@
 import { detailScenes, items, places, viewForPlace, type Item, type ListEntry, type Photo, type PlaceId, type SceneId, type Stat } from "../data/portfolio";
 import { DetailScene, readDetailPalette, type DetailView } from "./detail-scene";
 import { PlaceMap, cameraPath, type Camera, type CameraPath, type Extent, type LandShape, type MapScene, type Tilt } from "./place-map";
+import { jumpTarget } from "./section-jump";
 
 const MS_PER_PATH_LENGTH = 380;
 const FLIGHT_MIN_MS = 500;
@@ -725,6 +726,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
     (entries) => {
       const entering = entries.find((entry) => entry.isIntersecting);
       if (!entering) return;
+      const heading = jumpTarget();
+      if (heading && entering.target !== heading) return;
       const section = (entering.target as HTMLElement).dataset.section!;
       document.body.dataset.accent = section;
       if (selected && selected.section !== section) select(undefined);

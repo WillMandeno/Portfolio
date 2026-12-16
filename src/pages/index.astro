@@ -54,6 +54,9 @@ const rowNumber = (item: Item) =>
         </ul>
       </div>
       <img class="hero-photo" src="/images/hero/will.webp" width="1800" height="1200" alt="Will Mandeno" fetchpriority="high" />
+      <a class="scroll-cue" id="scroll-cue" href="#experience" aria-label="Scroll to Experience">
+        <svg viewBox="0 0 20 32" aria-hidden="true"><path d="M10 2 V29 M3 22 L10 29 L17 22" /></svg>
+      </a>
     </header>
 
     <main class="portfolio">
@@ -136,11 +139,17 @@ const rowNumber = (item: Item) =>
 
     <footer class="contact snap-block" id="contact">
       <h2>Contact</h2>
-      <ul class="links">
+      <ul class="links contact-links">
         <li class="contact-email">willmandeno@gmail.com</li>
+        <li class="contact-mail">
+          <a class="contact-link" href="mailto:willmandeno@gmail.com">Email <span class="contact-detail">willmandeno@gmail.com</span></a>
+        </li>
         {links.map((link) => (
           <li>
-            <a class="contact-link" href={link.href} target="_blank" rel="noopener">{link.label}</a>
+            <a class="contact-link" href={link.href} target="_blank" rel="noopener">
+              {link.label}
+              <svg class="link-arrow" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 9.5 L9.5 2.5 M4 2.5 H9.5 V8" /></svg>
+            </a>
           </li>
         ))}
       </ul>
@@ -191,6 +200,7 @@ const rowNumber = (item: Item) =>
         nav: byId("site-nav"),
         toggle: byId<HTMLButtonElement>("nav-toggle"),
         links: [...document.querySelectorAll<HTMLAnchorElement>("#nav-links a")],
+        scrollCue: byId<HTMLAnchorElement>("scroll-cue"),
       });
     </script>
   </body>
