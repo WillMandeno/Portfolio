@@ -40,14 +40,23 @@ function tiltMatrix({ anchor: [ax, ay], yaw, pitch }: Tilt): DOMMatrix {
 
 const CITY_PINS: PlaceId[] = ["auckland", "sydney"];
 const PIN_MERGE_PX = 24;
+const MAX_PIXEL_RATIO = 1.5;
+const LABEL_GAP_PX = 14;
+const LABEL_HEIGHT_PX = 12;
 
 function pinLabel(id: PlaceId): string {
   return places[places[id].within ?? id].name.toUpperCase();
 }
 
+/** The places a hovered item points at; a region points at each place it spans. */
+function hoveredPlaces(scene: MapScene): PlaceId[] {
+  if (!scene.hover || scene.hover === scene.focus) return [];
+  return places[scene.hover].spans ?? [scene.hover];
+}
+
 /** Every pin to draw, most important first; a place inside a city takes over that city's pin, and a focused region shows only the places it spans. */
 function shownPins(scene: MapScene): PlaceId[] {
-  const active = [scene.focus, scene.hover, scene.route?.from, scene.route?.to].filter(
+  const active = [scene.focus, ...hoveredPlaces(scene), scene.route?.from, scene.route?.to].filter(
     (id): id is PlaceId => id !== undefined && !places[id].spans,
   );
   const takenOver = new Set(active.map((id) => places[id].within));
@@ -67,6 +76,14 @@ function withoutOverlaps(pins: PlacedPin[]): PlacedPin[] {
     if (!kept.some((other) => Math.hypot(other.x - pin.x, other.y - pin.y) < PIN_MERGE_PX)) kept.push(pin);
   }
   return kept;
+}
+
+/** Whether a pin's label, drawn to its right, would run into another pin. */
+function labelRunsIntoPin(pin: PlacedPin, pins: PlacedPin[], labelWidth: number): boolean {
+  const labelEnd = pin.x + LABEL_GAP_PX + labelWidth;
+  return pins.some(
+    (other) => other !== pin && other.x > pin.x && other.x - LABEL_HEIGHT_PX < labelEnd && Math.abs(other.y - pin.y) < LABEL_HEIGHT_PX,
+  );
 }
 
 export interface MapScene {
@@ -184,7 +201,7 @@ export class PlaceMap {
 
   resize(): void {
     const rect = this.canvas.getBoundingClientRect();
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
     this.ratio = ratio;
     this.width = rect.width;
     this.height = rect.height;
@@ -334,9 +351,12 @@ export class PlaceMap {
       const { x, y } = tilt.transformPoint({ x: px, y: py });
       return { id, x, y };
     });
-    for (const { id, x, y } of withoutOverlaps(placed)) {
+    const hovered = hoveredPlaces(scene);
+    const kept = withoutOverlaps(placed);
+    for (const pin of kept) {
+      const { id, x, y } = pin;
       const isFocus = id === scene.focus;
-      const isHover = id === scene.hover;
+      const isHover = hovered.includes(id);
       const colour = isFocus || isHover ? this.palette.pin : this.palette.label;
       ctx.fillStyle = colour;
       ctx.beginPath();
@@ -349,7 +369,15 @@ export class PlaceMap {
         ctx.arc(x, y, isFocus ? 11 : 8, 0, Math.PI * 2);
         ctx.stroke();
       }
-      if (!isFocus) ctx.fillText(pinLabel(id), x + 14, y);
+      if (!isFocus) this.drawLabel(pin, kept);
     }
+  }
+
+  private drawLabel(pin: PlacedPin, pins: PlacedPin[]): void {
+    const ctx = this.ctx;
+    const label = pinLabel(pin.id);
+    const onLeft = labelRunsIntoPin(pin, pins, ctx.measureText(label).width);
+    ctx.textAlign = onLeft ? "right" : "left";
+    ctx.fillText(label, pin.x + (onLeft ? -LABEL_GAP_PX : LABEL_GAP_PX), pin.y);
   }
 }
