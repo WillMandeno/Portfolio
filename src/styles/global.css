@@ -188,7 +188,7 @@ a:focus-visible {
 @media (min-width: 900px) {
   .scroll-cue {
     position: absolute;
-    left: calc(var(--gutter) - 0.5rem);
+    right: calc(var(--gutter) - 0.5rem);
     bottom: clamp(1.5rem, 5svh, 3rem);
     z-index: 1;
     display: block;

@@ -178,6 +178,7 @@ const rowNumber = (item: Item) =>
 
     <script type="application/json" id="land-data" set:html={land} />
     <script>
+      import { countItemOpens } from "../scripts/item-events";
       import { startPortfolioMap } from "../scripts/portfolio-map";
       import { startPhotoViewer } from "../scripts/photo-viewer";
       import { scrollOneBlockPerGesture } from "../scripts/section-scroll";
@@ -214,6 +215,7 @@ const rowNumber = (item: Item) =>
         links: [...document.querySelectorAll<HTMLAnchorElement>("#nav-links a")],
         scrollCue: byId<HTMLAnchorElement>("scroll-cue"),
       });
+      countItemOpens();
     </script>
   </body>
 </html>
