@@ -1,4 +1,5 @@
-import { jumpTarget, jumpTo } from "./section-jump";
+import { followReadingLine } from "./reading-line";
+import { jumpTo } from "./section-jump";
 
 interface SiteNavElements {
   nav: HTMLElement;
@@ -33,21 +34,7 @@ export function startSiteNav({ nav, toggle, links, scrollCue }: SiteNavElements)
     nav.classList.toggle("is-over-section", current?.dataset.section !== undefined);
   };
 
-  const inView = new Set<Element>();
-  const followReadingLine = () => {
-    const current = targets.find((target) => inView.has(target));
-    const heading = jumpTarget();
-    if (heading && current !== heading) return;
-    markCurrent(current);
-  };
-  const readingLine = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => (entry.isIntersecting ? inView.add(entry.target) : inView.delete(entry.target)));
-      followReadingLine();
-    },
-    { rootMargin: "-30% 0px -70% 0px" },
-  );
-  targets.forEach((target) => readingLine.observe(target));
+  followReadingLine(targets, markCurrent);
 
   const jumpToSection = (target: HTMLElement) => {
     markCurrent(target);

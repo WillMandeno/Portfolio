@@ -1,7 +1,7 @@
 import { detailScenes, items, places, viewForPlace, type Item, type ListEntry, type Photo, type PlaceId, type SceneId, type Stat } from "../data/portfolio";
 import { DetailScene, readDetailPalette, type DetailView } from "./detail-scene";
 import { PlaceMap, cameraPath, type Camera, type CameraPath, type Extent, type LandShape, type MapScene, type Tilt } from "./place-map";
-import { jumpTarget } from "./section-jump";
+import { followReadingLine } from "./reading-line";
 
 const MS_PER_PATH_LENGTH = 380;
 const FLIGHT_MIN_MS = 500;
@@ -670,7 +670,24 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
 
   const triggerFor = (item: Item) => triggers.find((trigger) => trigger.dataset.item === item.id)!;
 
+  let backButton: CloseWatcher | undefined;
+
+  const closeOnBackButton = () => {
+    if (!("CloseWatcher" in window) || backButton) return;
+    backButton = new CloseWatcher();
+    backButton.addEventListener("close", () => {
+      backButton = undefined;
+      if (selected) select(undefined);
+    });
+  };
+
+  const releaseBackButton = () => {
+    backButton?.destroy();
+    backButton = undefined;
+  };
+
   const closeSheet = () => {
+    releaseBackButton();
     if (wideLayout.matches) return document.body.classList.remove("sheet-open", "sheet-closing");
     document.body.classList.add("sheet-closing");
     Promise.allSettled(panel.getAnimations().map((animation) => animation.finished)).then(() => {
@@ -681,6 +698,7 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
   const openSheet = () => {
     document.body.classList.remove("sheet-closing");
     document.body.classList.add("sheet-open");
+    closeOnBackButton();
   };
 
   const isSheetShowing = () => document.body.classList.contains("sheet-open") && !document.body.classList.contains("sheet-closing");
@@ -754,19 +772,12 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
     layout();
   });
 
-  const sectionWatcher = new IntersectionObserver(
-    (entries) => {
-      const entering = entries.find((entry) => entry.isIntersecting);
-      if (!entering) return;
-      const heading = jumpTarget();
-      if (heading && entering.target !== heading) return;
-      const section = (entering.target as HTMLElement).dataset.section!;
-      document.body.dataset.accent = section;
-      if (selected && selected.section !== section) select(undefined);
-      useMapAccentOf(section);
-    },
-    { threshold: 0.6 },
-  );
-  sections.forEach((section) => sectionWatcher.observe(section));
+  followReadingLine(sections, (current) => {
+    if (!current) return;
+    const section = current.dataset.section!;
+    document.body.dataset.accent = section;
+    if (selected && selected.section !== section) select(undefined);
+    useMapAccentOf(section);
+  });
   window.addEventListener("load", downloadScenes, { once: true });
 }

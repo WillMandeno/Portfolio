@@ -103,17 +103,23 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 0.5rem;
+  column-gap: var(--meta-gap);
+  overflow-x: clip;
   color: var(--muted);
+  --meta-gap: 1.2rem;
 }
 
 .meta-place {
+  position: relative;
   font-size: 0.85rem;
 }
 
 .meta-place::before {
   content: "·" / "";
-  margin-right: 0.5rem;
+  position: absolute;
+  right: 100%;
+  width: var(--meta-gap);
+  text-align: center;
 }
 
 /* Hero and contact */
@@ -1412,6 +1418,26 @@ a:focus-visible {
 
   .map-feature:has(.stat) > :not(.stat) {
     grid-column: 2;
+  }
+}
+
+@container (width < 34rem) {
+  .map-feature .stat:has(.grades) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(1.25rem, 6cqi, 2.5rem);
+    align-items: start;
+  }
+
+  .map-feature .stat:has(.grades) .grades {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: 0;
+  }
+
+  .map-feature .stat:has(.grades) .grades td {
+    padding-block: 0.1rem;
   }
 }
 

@@ -161,7 +161,7 @@ export const items: Item[] = [
     summary: "Tutoring STEM and Commerce subjects.",
     story: [],
     list: [
-      { title: "Object Oriented Programming in Java", detail: "INFO1113" },
+      { title: "Object-Oriented Programming in Java", detail: "INFO1113" },
       { title: "Introduction to Computer Systems", detail: "ELEC1601" },
       { title: "Economics for Business Decision Making", detail: "BUSS1040" },
       { title: "Accounting for Business Decision Making", detail: "BUSS1030" },
