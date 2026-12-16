@@ -449,6 +449,8 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const placeFeature = (item: Item | undefined) => {
     featureItem = item;
     feature.classList.remove("is-visible", "is-closing");
+    if (item) feature.dataset.accent = item.section;
+    else delete feature.dataset.accent;
     feature.replaceChildren(...featureContent(item));
   };
 
@@ -515,6 +517,7 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
 
   const arriveAt = (item: Item | undefined) => {
     if (!item) return;
+    useMapAccentOf(item.section);
     if (featureItem !== item) placeFeature(item);
     showCallouts(item);
     revealFeature(item);
@@ -663,12 +666,13 @@ export function startPortfolioMap({ frame, canvas, callouts, feature, reset, tri
   const isLongMove = (from: Item | undefined, to: Item) =>
     from !== undefined && from.place !== to.place && Boolean(places[from.place].detail || places[to.place].detail);
 
+  const isFeatureClosing = () => feature.classList.contains("is-closing");
+
   const select = (item: Item | undefined) => {
     const previous = selected;
     selected = item?.id === selected?.id ? undefined : item;
-    if (selected) useMapAccentOf(selected.section);
     markSelection();
-    if (!selected || (wideLayout.matches && isLongMove(previous, selected))) closeFeature();
+    if (!selected || (wideLayout.matches && (isLongMove(previous, selected) || isFeatureClosing()))) closeFeature();
     else placeFeature(selected);
     updateSheet(previous);
     flyToTarget();
