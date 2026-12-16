@@ -332,8 +332,28 @@ a:focus-visible {
   }
 }
 
+.build-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 2.5rem;
+  padding-bottom: 0.2rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+  text-decoration: none;
+  background: linear-gradient(var(--accent), var(--accent)) left bottom / 0 1px no-repeat;
+  transition: background-size 0.25s ease, color 0.2s ease;
+}
+
+.build-link:hover,
+.build-link:focus-visible {
+  color: var(--text);
+  background-size: 100% 1px;
+}
+
 .credits {
-  margin: 3rem 0 0;
+  margin: 1.25rem 0 0;
   font-size: 0.8rem;
   color: var(--muted);
   opacity: 0.6;

@@ -1,8 +1,8 @@
-# Will Mandeno — Portfolio
+# Portfolio
 
-Personal portfolio site for Will Mandeno, Software Engineering and Finance student at the University of Sydney.
+My personal portfolio website. I'm studying Software Engineering and Finance at the University of Sydney.
 
-A single page: experience, projects, education and leadership on the left, and a dot-grid map on the right that flies to where each one happened.
+It's a single page. My experience, education, projects and life outside of work are on the left, and a dot-grid map on the right flies to where each one happened.
 
 ## Stack
 
