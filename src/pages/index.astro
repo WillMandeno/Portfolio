@@ -45,6 +45,12 @@ const rowNumber = (item: Item) =>
       src="https://gc.zgo.at/count.v5.js"
       crossorigin="anonymous"
       integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"></script>
+    {import.meta.env.PROD && (
+      <>
+        <script is:inline>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+        <script is:inline defer src="/_vercel/insights/script.js"></script>
+      </>
+    )}
     <script is:inline>document.documentElement.classList.add("js");</script>
   </head>
   <body>
