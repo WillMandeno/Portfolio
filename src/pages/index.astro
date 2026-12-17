@@ -9,7 +9,12 @@ const links = [
   { label: "CV", href: "/Will-Mandeno-CV.pdf" },
 ];
 
-const navLinks = [...sections.map((section) => ({ label: section.title, href: `#${section.id}` })), { label: "Contact", href: "#contact" }];
+const title = "Will Mandeno";
+const description = "Software Engineering and Finance student at the University of Sydney.";
+const siteUrl = new URL("/", Astro.site).href;
+const previewImage = new URL("/og.jpg", Astro.site).href;
+
+const navLinks =[...sections.map((section) => ({ label: section.title, href: `#${section.id}` })), { label: "Contact", href: "#contact" }];
 
 const land = JSON.stringify(regionalLand());
 
@@ -21,8 +26,16 @@ const rowNumber = (item: Item) =>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Will Mandeno</title>
-    <meta name="description" content="Software Engineering and Finance student at the University of Sydney." />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={siteUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={previewImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script
