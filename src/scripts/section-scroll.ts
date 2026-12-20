@@ -1,12 +1,16 @@
 /** A pause this long between wheel events ends a gesture. */
 const QUIET_MS = 180;
-/** Never move more often than this, so one swipe can't skip two sections. */
+/** After a move, only a clearly new swipe moves again within this time. */
+const LOCK_MS = 700;
+/** Never move more often than this. */
 const MIN_STEP_MS = 350;
 /**
- * Trackpad momentum keeps sending wheel events that steadily weaken. A delta this many
- * times above the weakest one since the swipe peaked means a new swipe has started.
+ * Trackpad momentum keeps sending wheel events that fade out. A new swipe shows up as the
+ * average of the last WINDOW deltas jumping to RISE times the average of the WINDOW before,
+ * once the previous swipe has faded to under half its peak.
  */
-const RISE = 2;
+const WINDOW = 4;
+const RISE = 1.8;
 const MIN_RISE_DELTA = 8;
 /** How long a smooth scroll to the next section can take. */
 const SETTLE_MS = 1000;
@@ -28,18 +32,25 @@ function nearestBlock(blocks: HTMLElement[]): number {
   return distances.indexOf(Math.min(...distances));
 }
 
+const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
 export function scrollOneBlockPerGesture(blocks: HTMLElement[]): void {
   let lastEventAt = -Infinity;
   let lastStepAt = -Infinity;
   let lastDirection = 0;
   let target = 0;
-  let gestureUsed = false;
+  let armed = false;
+  let sizes: number[] = [];
   let peak = 0;
-  let trough = Infinity;
-  let pending: number | undefined;
+  let faded = false;
 
-  const step = (direction: number) => {
-    const now = performance.now();
+  const resetTrend = (startFaded: boolean) => {
+    sizes = [];
+    peak = 0;
+    faded = startFaded;
+  };
+
+  const step = (direction: number, now: number) => {
     // Mid-slide, count from the section the page is heading to.
     const current = now - lastStepAt < SETTLE_MS ? target : nearestBlock(blocks);
     const next = Math.min(blocks.length - 1, Math.max(0, current + direction));
@@ -47,12 +58,6 @@ export function scrollOneBlockPerGesture(blocks: HTMLElement[]): void {
     lastStepAt = now;
     target = next;
     blocks[next].scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
-  };
-
-  const startGesture = () => {
-    gestureUsed = false;
-    peak = 0;
-    trough = Infinity;
   };
 
   window.addEventListener(
@@ -69,28 +74,29 @@ export function scrollOneBlockPerGesture(blocks: HTMLElement[]): void {
       const direction = Math.sign(event.deltaY);
       const paused = now - lastEventAt > QUIET_MS;
       const reversed = direction !== lastDirection;
-      const swipedAgain = gestureUsed && trough < peak && size > Math.max(MIN_RISE_DELTA, trough * RISE);
-      if (paused || reversed || swipedAgain) startGesture();
+      const unlocked = now - lastStepAt >= LOCK_MS;
       lastEventAt = now;
       lastDirection = direction;
-      if (size >= peak) {
-        peak = size;
-        trough = size;
-      } else {
-        trough = Math.min(trough, size);
-      }
+      // A pause during the lock counts as the last swipe having faded, so the next ramp-up is a new swipe.
+      // After the lock, the pause itself starts a new swipe, which must fade before another can count.
+      if (paused || reversed) resetTrend(paused && !unlocked);
 
-      if (gestureUsed) return;
-      gestureUsed = true;
-      // A gesture that lands too soon after the last move still counts: it moves once that time is up.
-      const wait = MIN_STEP_MS - (now - lastStepAt);
-      if (wait <= 0) step(direction);
-      else if (pending === undefined) {
-        pending = window.setTimeout(() => {
-          pending = undefined;
-          step(direction);
-        }, wait);
-      }
+      sizes.push(size);
+      if (sizes.length > 2 * WINDOW) sizes.shift();
+      const recent = average(sizes.slice(-WINDOW));
+      peak = Math.max(peak, recent);
+      if (recent < peak / 2) faded = true;
+      const swipedAgain =
+        faded &&
+        sizes.length === 2 * WINDOW &&
+        recent >= MIN_RISE_DELTA &&
+        recent > average(sizes.slice(0, WINDOW)) * RISE;
+      if (swipedAgain) resetTrend(false);
+
+      if (swipedAgain || ((paused || reversed) && unlocked) || (reversed && size >= MIN_RISE_DELTA)) armed = true;
+      if (!armed || now - lastStepAt < MIN_STEP_MS) return;
+      armed = false;
+      step(direction, now);
     },
     { passive: false },
   );
