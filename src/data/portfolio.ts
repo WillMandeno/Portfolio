@@ -142,12 +142,11 @@ export const items: Item[] = [
     section: "experience",
     title: "Commercial & Infrastructure",
     role: "Undergraduate Innovation and Technology Consultant",
-    when: "May 2026 – now",
-    current: true,
+    when: "May 2026 – Dec 2026",
     place: "stLeonards",
-    summary: "Co-leading full-stack software development projects for internal and commercial use.",
+    summary: "Co-led full-stack software development projects for internal and commercial use.",
     story: [
-      "Responsible for making and implementing major architectural decisions across application design, version control, CI/CD, cloud infrastructure, security, DevOps, data management and documentation.",
+      "Made and implemented major architectural decisions across application design, version control, CI/CD, cloud infrastructure, security, DevOps, data management and documentation.",
     ],
   },
   {
