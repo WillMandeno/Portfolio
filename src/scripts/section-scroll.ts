@@ -1,16 +1,33 @@
 /**
  * On wide screens the browser snaps one section per swipe (scroll-snap-stop in the CSS), so a
- * fling can never skip a section. A gentle swipe that doesn't travel far enough snaps back to
- * where it started; this moves it on to the next section instead.
+ * fling can never skip a section, and a mouse wheel click moves one section.
+ *
+ * A trackpad drag that the browser judges too short snaps back to where it started. That is
+ * right for a nudge, or for a drag that was reversed before letting go, but a deliberate slow
+ * drag should still move on. So the decision is made from where the page was when the fingers
+ * let go: if it had been pulled a fair way towards the next section, in the direction of the
+ * last movement, it moves on; anything less stays put.
+ *
+ * A mouse wheel click is different: it is one deliberate step, so it always moves a section.
  */
 
-/** Wheel events further apart than this belong to different gestures. */
-const GESTURE_GAP_MS = 400;
-/** Ignore tiny nudges smaller than this many pixels in total. */
-const MIN_GESTURE = 24;
+/** How far, as a share of the screen height, a drag must pull the page to move on. */
+const MOVE_ON_SHARE = 0.2;
 
 const wideLayout = window.matchMedia("(min-width: 900px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+/**
+ * Whether a wheel event came from a notched mouse wheel rather than a trackpad. Lines or pages
+ * mean a wheel; so does a step of a whole 120-unit notch, which a trackpad (whose wheelDelta is
+ * three times its pixel delta) doesn't report.
+ */
+function isWheelClick(event: WheelEvent): boolean {
+  if (event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL) return true;
+  const notch = Math.abs((event as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY ?? 0);
+  const pixels = Math.abs(event.deltaY);
+  return notch > 0 && notch % 120 === 0 && Math.round(pixels * 3) !== notch;
+}
 
 function canScrollInside(target: EventTarget | null, deltaY: number): boolean {
   if (!(target instanceof Element)) return false;
@@ -27,39 +44,47 @@ function nearestBlock(blocks: HTMLElement[]): number {
 }
 
 export function finishSmallSwipes(blocks: HTMLElement[]): void {
-  // Without scrollend the browser's own snapping still works; small swipes just snap back.
+  // Without scrollend the browser's own snapping still works; slow drags just snap back.
   if (!("onscrollend" in window)) return;
 
-  // The section the page last came to rest on. Read at rest, not when a wheel event arrives:
-  // the browser may already have scrolled by then.
+  // The section the page last came to rest on.
   let settled = nearestBlock(blocks);
-  let total = 0;
-  let lastWheelAt = -Infinity;
+  // How far the page had been pulled from that section at the last wheel event, and which way
+  // the last wheel event pointed.
+  let pulled = 0;
+  let lastDirection = 0;
+  let clicked = false;
   let movingOnOurOwn = false;
 
   window.addEventListener(
     "wheel",
     (event) => {
       const isVerticalScroll = Math.abs(event.deltaY) > Math.abs(event.deltaX);
-      if (!wideLayout.matches || event.ctrlKey || !isVerticalScroll) return;
+      if (!wideLayout.matches || event.ctrlKey || !isVerticalScroll || movingOnOurOwn) return;
       if (canScrollInside(event.target, event.deltaY)) return;
-      const now = performance.now();
-      if (now - lastWheelAt > GESTURE_GAP_MS || Math.sign(event.deltaY) !== Math.sign(total)) total = 0;
-      lastWheelAt = now;
-      total += event.deltaY;
+      lastDirection = Math.sign(event.deltaY);
+      clicked = isWheelClick(event);
+      pulled = blocks[settled].getBoundingClientRect().top * -1;
     },
     { passive: true },
   );
 
   window.addEventListener("scrollend", () => {
     const current = nearestBlock(blocks);
-    const swiped = total;
-    total = 0;
-    const snappedBack = !movingOnOurOwn && current === settled && Math.abs(swiped) >= MIN_GESTURE;
+    const wasPulled = pulled;
+    const direction = lastDirection;
+    const wasClick = clicked;
+    pulled = 0;
+    lastDirection = 0;
+    clicked = false;
+    const draggedFarEnough =
+      Math.sign(wasPulled) === direction && Math.abs(wasPulled) >= window.innerHeight * MOVE_ON_SHARE;
+    const snappedBack =
+      !movingOnOurOwn && current === settled && direction !== 0 && (wasClick || draggedFarEnough);
     movingOnOurOwn = false;
     settled = current;
     if (!snappedBack) return;
-    const next = Math.min(blocks.length - 1, Math.max(0, current + Math.sign(swiped)));
+    const next = Math.min(blocks.length - 1, Math.max(0, current + direction));
     if (next === current) return;
     movingOnOurOwn = true;
     blocks[next].scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
