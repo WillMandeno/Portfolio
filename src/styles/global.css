@@ -1161,6 +1161,7 @@ a:focus-visible {
 /* Wide layout: list and map fill the screen, one section per scroll */
 
 @media (min-width: 900px) {
+  /* The browser moves one section per swipe or wheel step: snap-stop stops a fling skipping sections. */
   html {
     scroll-snap-type: y mandatory;
   }
@@ -1485,4 +1486,9 @@ a:focus-visible {
   .item-child > .item-body {
     transition: none;
   }
+}
+
+/* Keep the page still behind the photo viewer */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
