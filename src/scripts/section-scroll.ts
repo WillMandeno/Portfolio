@@ -11,11 +11,16 @@
  *   next section;
  * - anything less, a nudge or a drag that was reversed, the section it started on.
  *
+ * The browser's snap is watched as it starts: the moment it heads away from that section it is
+ * turned towards it, so the page never visibly goes the wrong way and back.
+ *
  * A mouse wheel click is different: it is one deliberate step, so it always moves a section.
  */
 
 /** How far, as a share of the screen height, a drag must pull the page to move on. */
 const MOVE_ON_SHARE = 0.2;
+/** A gap this long since the last wheel event means the fingers have stopped moving the page. */
+const FINGERS_STOPPED_MS = 40;
 
 const wideLayout = window.matchMedia("(min-width: 900px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -62,6 +67,8 @@ export function finishSmallSwipes(blocks: HTMLElement[]): void {
   let lastDirection = 0;
   let clicked = false;
   let lastY = window.scrollY;
+  let lastWheelAt = -Infinity;
+  let lastScrollTop = window.scrollY;
   let movingOnOurOwn = false;
 
   window.addEventListener(
@@ -76,6 +83,7 @@ export function finishSmallSwipes(blocks: HTMLElement[]): void {
       const pageMoved = Math.sign(window.scrollY - lastY);
       lastY = window.scrollY;
       lastDirection = direction;
+      lastWheelAt = performance.now();
       clicked = isWheelClick(event);
       if (pageMoved === 0 || pageMoved === direction) {
         pulled = -blocks[settled].getBoundingClientRect().top;
@@ -93,6 +101,28 @@ export function finishSmallSwipes(blocks: HTMLElement[]): void {
     return settled;
   }
 
+  function goTo(target: number): void {
+    movingOnOurOwn = true;
+    blocks[target].scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
+  }
+
+  // Catch the browser's snap as it begins. The fingers have stopped (no wheel event for a
+  // moment) or the page is moving against them, so the browser is moving it on its own.
+  window.addEventListener(
+    "scroll",
+    () => {
+      const moved = Math.sign(window.scrollY - lastScrollTop);
+      lastScrollTop = window.scrollY;
+      if (movingOnOurOwn || lastDirection === 0 || moved === 0) return;
+      const fingersStopped = performance.now() - lastWheelAt > FINGERS_STOPPED_MS;
+      if (!fingersStopped && moved !== -lastDirection) return;
+      const target = chooseSection(nearestBlock(blocks), lastDirection, pulled, clicked);
+      const towardsTarget = Math.sign(blocks[target].getBoundingClientRect().top);
+      if (towardsTarget !== 0 && towardsTarget !== moved) goTo(target);
+    },
+    { passive: true },
+  );
+
   window.addEventListener("scrollend", () => {
     const current = nearestBlock(blocks);
     const direction = lastDirection;
@@ -103,8 +133,6 @@ export function finishSmallSwipes(blocks: HTMLElement[]): void {
     lastY = window.scrollY;
     movingOnOurOwn = false;
     settled = current;
-    if (target === current) return;
-    movingOnOurOwn = true;
-    blocks[target].scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
+    if (target !== current) goTo(target);
   });
 }
