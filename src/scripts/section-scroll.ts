@@ -1,26 +1,35 @@
 /**
- * On wide screens the browser snaps one section per swipe (scroll-snap-stop in the CSS), so a
- * fling can never skip a section, and a mouse wheel click moves one section.
+ * Wide screens show one section at a time.
  *
- * For a trackpad the browser's own choice of section isn't always the one you meant: it can
- * snap back a slow drag, or snap back a drag that crossed the halfway line because the fingers
- * eased back a little before letting go. So the section is chosen from where the page was when
- * the fingers let go:
- * - past the halfway line, the new section, whichever way the fingers last moved;
- * - pulled a fair way towards the next section, in the direction of the last movement, the
- *   next section;
- * - anything less, a nudge or a drag that was reversed, the section it started on.
+ * The browser's own scroll snapping can't be told what a trackpad gesture meant: it snaps in
+ * the direction of the last flick, so a drag past halfway that eases back as the fingers lift
+ * goes back to where it began. Correcting that afterwards shows as the page going one way and
+ * then the other. So wheel and trackpad scrolling is handled here, with one decision per
+ * gesture, and the browser's snapping is left for everything else (keys, the scrollbar, links).
  *
- * The browser's snap is watched as it starts: the moment it heads away from that section it is
- * turned towards it, so the page never visibly goes the wrong way and back.
+ * A trackpad gesture moves the page with the fingers, but no further than the next section
+ * either way; momentum carries it on until it reaches that section and stops there. Once the
+ * gesture ends the page settles:
+ * - past halfway: on the new section;
+ * - pulled a fifth of the way or more, still heading there: on the new section;
+ * - anything less, a nudge or a drag that was reversed: back where it started.
  *
- * A mouse wheel click is different: it is one deliberate step, so it always moves a section.
+ * A mouse wheel click moves one section; a quick run of clicks still moves only one.
  */
 
+/** No wheel event for this long ends a trackpad gesture, momentum included. */
+const GESTURE_GAP_MS = 150;
+/** A pause this long between wheel clicks starts a new step. */
+const CLICK_GAP_MS = 200;
 /** How far, as a share of the screen height, a drag must pull the page to move on. */
 const MOVE_ON_SHARE = 0.2;
-/** A gap this long since the last wheel event means the fingers have stopped moving the page. */
-const FINGERS_STOPPED_MS = 40;
+/**
+ * While the page is held at the next section, momentum keeps arriving, always fading. A wheel
+ * event this many times bigger than the one before it, and at least NEW_SWIPE_MIN_PX, is the
+ * fingers starting a new swipe instead.
+ */
+const NEW_SWIPE_RISE = 2;
+const NEW_SWIPE_MIN_PX = 20;
 
 const wideLayout = window.matchMedia("(min-width: 900px)");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -37,6 +46,7 @@ function isWheelClick(event: WheelEvent): boolean {
   return notch > 0 && notch % 120 === 0 && Math.round(pixels * 3) !== notch;
 }
 
+/** Whether the wheel should scroll something inside the page (an open list) instead. */
 function canScrollInside(target: EventTarget | null, deltaY: number): boolean {
   if (!(target instanceof Element)) return false;
   const region = target.closest<HTMLElement>("[data-scroll-region]");
@@ -46,93 +56,148 @@ function canScrollInside(target: EventTarget | null, deltaY: number): boolean {
   return deltaY < 0 ? !atTop : !atBottom;
 }
 
-function nearestBlock(blocks: HTMLElement[]): number {
-  const distances = blocks.map((block) => Math.abs(block.getBoundingClientRect().top));
-  return distances.indexOf(Math.min(...distances));
-}
+const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 
-function clamp(index: number, blocks: HTMLElement[]): number {
-  return Math.min(blocks.length - 1, Math.max(0, index));
-}
+export function snapSections(blocks: HTMLElement[]): void {
+  const html = document.documentElement;
 
-export function finishSmallSwipes(blocks: HTMLElement[]): void {
-  // Without scrollend the browser's own snapping still works, as it chooses.
-  if (!("onscrollend" in window)) return;
-
-  // The section the page last came to rest on.
-  let settled = nearestBlock(blocks);
-  // How far the page had been pulled from that section by the fingers, and which way the last
-  // wheel event pointed.
-  let pulled = 0;
+  /** The section the current trackpad gesture started from, or -1 between gestures. */
+  let origin = -1;
+  /** The section the page is settling on, or -1 when it isn't moving on its own. */
+  let settlingOn = -1;
   let lastDirection = 0;
-  let clicked = false;
-  let lastY = window.scrollY;
-  let lastWheelAt = -Infinity;
-  let lastScrollTop = window.scrollY;
-  let movingOnOurOwn = false;
+  let lastSize = 0;
+  let lastClickAt = -Infinity;
+  let gestureTimer = 0;
+  let frame = 0;
+
+  const clampIndex = (index: number): number => Math.min(blocks.length - 1, Math.max(0, index));
+  const maxScroll = (): number => html.scrollHeight - window.innerHeight;
+  const topOf = (index: number): number =>
+    Math.min(maxScroll(), Math.round(blocks[index].getBoundingClientRect().top + window.scrollY));
+
+  function nearestBlock(): number {
+    const distances = blocks.map((block) => Math.abs(block.getBoundingClientRect().top));
+    return distances.indexOf(Math.min(...distances));
+  }
+
+  function jumpTo(y: number): void {
+    window.scrollTo({ top: y, behavior: "instant" });
+  }
+
+  /** The section to count from: the one being settled on, or else the nearest. */
+  function currentSection(): number {
+    return settlingOn !== -1 ? settlingOn : nearestBlock();
+  }
+
+  function stopSettling(): void {
+    cancelAnimationFrame(frame);
+    settlingOn = -1;
+  }
+
+  function takeOver(): void {
+    // The browser's snapping would pull the page back while it is being moved here.
+    html.style.scrollSnapType = "none";
+  }
+
+  function handBack(): void {
+    // The browser's snapping again looks after keys, the scrollbar and links.
+    html.style.scrollSnapType = "";
+  }
+
+  function settleOn(index: number): void {
+    stopSettling();
+    settlingOn = index;
+    const from = window.scrollY;
+    const to = topOf(index);
+    const distance = to - from;
+    const finish = (): void => {
+      settlingOn = -1;
+      handBack();
+    };
+    if (distance === 0 || reducedMotion.matches) {
+      jumpTo(to);
+      finish();
+      return;
+    }
+    const duration = Math.min(550, Math.max(250, Math.abs(distance) * 0.6));
+    const start = performance.now();
+    const step = (now: number): void => {
+      const t = Math.min(1, (now - start) / duration);
+      jumpTo(from + distance * easeOut(t));
+      if (t < 1) frame = requestAnimationFrame(step);
+      else finish();
+    };
+    frame = requestAnimationFrame(step);
+  }
+
+  /** Where a trackpad gesture should come to rest, from where the page was let go. */
+  function chooseSection(): number {
+    const share = (window.scrollY - topOf(origin)) / window.innerHeight;
+    const way = Math.sign(share);
+    const farEnough =
+      Math.abs(share) >= 0.5 || (way === lastDirection && Math.abs(share) >= MOVE_ON_SHARE);
+    return farEnough ? clampIndex(origin + way) : origin;
+  }
+
+  function endGesture(): void {
+    if (origin === -1) return;
+    const target = chooseSection();
+    origin = -1;
+    settleOn(target);
+  }
+
+  function onWheelClick(direction: number, now: number): void {
+    const newStep = now - lastClickAt > CLICK_GAP_MS;
+    lastClickAt = now;
+    if (!newStep) return;
+    clearTimeout(gestureTimer);
+    origin = -1;
+    takeOver();
+    settleOn(clampIndex(currentSection() + direction));
+  }
+
+  function onTrackpad(deltaY: number, direction: number): void {
+    const size = Math.abs(deltaY);
+    if (origin === -1) {
+      // A new gesture: count from the section the page is on or heading to.
+      origin = currentSection();
+      stopSettling();
+      takeOver();
+      lastSize = 0;
+    }
+
+    const heldAtNext =
+      (direction > 0 && window.scrollY >= topOf(clampIndex(origin + 1))) ||
+      (direction < 0 && window.scrollY <= topOf(clampIndex(origin - 1)));
+    if (heldAtNext && size >= NEW_SWIPE_MIN_PX && size > lastSize * NEW_SWIPE_RISE) {
+      // Fresh fingers, not fading momentum: carry on from the section the page reached.
+      origin = nearestBlock();
+    }
+
+    // Follow the fingers, but no further than the next section either way.
+    const min = topOf(clampIndex(origin - 1));
+    const max = topOf(clampIndex(origin + 1));
+    jumpTo(Math.min(max, Math.max(min, window.scrollY + deltaY)));
+
+    lastDirection = direction;
+    lastSize = size;
+    clearTimeout(gestureTimer);
+    gestureTimer = window.setTimeout(endGesture, GESTURE_GAP_MS);
+  }
 
   window.addEventListener(
     "wheel",
     (event) => {
       const isVerticalScroll = Math.abs(event.deltaY) > Math.abs(event.deltaX);
-      if (!wideLayout.matches || event.ctrlKey || !isVerticalScroll || movingOnOurOwn) return;
+      if (!wideLayout.matches || event.ctrlKey || !isVerticalScroll) return;
+      if (document.querySelector("dialog[open]")) return;
       if (canScrollInside(event.target, event.deltaY)) return;
+      event.preventDefault();
       const direction = Math.sign(event.deltaY);
-      // Once the page moves against the fingers, the browser is snapping it: that isn't
-      // where the fingers left it, so keep the last position they did.
-      const pageMoved = Math.sign(window.scrollY - lastY);
-      lastY = window.scrollY;
-      lastDirection = direction;
-      lastWheelAt = performance.now();
-      clicked = isWheelClick(event);
-      if (pageMoved === 0 || pageMoved === direction) {
-        pulled = -blocks[settled].getBoundingClientRect().top;
-      }
+      if (isWheelClick(event)) onWheelClick(direction, performance.now());
+      else onTrackpad(event.deltaY, direction);
     },
-    { passive: true },
+    { passive: false },
   );
-
-  function chooseSection(current: number, direction: number, wasPulled: number, wasClick: boolean): number {
-    if (wasClick) return current === settled ? clamp(settled + direction, blocks) : current;
-    const share = wasPulled / window.innerHeight;
-    const pulledWay = Math.sign(share);
-    if (Math.abs(share) >= 0.5) return clamp(settled + pulledWay, blocks);
-    if (pulledWay === direction && Math.abs(share) >= MOVE_ON_SHARE) return clamp(settled + pulledWay, blocks);
-    return settled;
-  }
-
-  function goTo(target: number): void {
-    movingOnOurOwn = true;
-    blocks[target].scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
-  }
-
-  // Catch the browser's snap as it begins. The fingers have stopped (no wheel event for a
-  // moment) or the page is moving against them, so the browser is moving it on its own.
-  window.addEventListener(
-    "scroll",
-    () => {
-      const moved = Math.sign(window.scrollY - lastScrollTop);
-      lastScrollTop = window.scrollY;
-      if (movingOnOurOwn || lastDirection === 0 || moved === 0) return;
-      const fingersStopped = performance.now() - lastWheelAt > FINGERS_STOPPED_MS;
-      if (!fingersStopped && moved !== -lastDirection) return;
-      const target = chooseSection(nearestBlock(blocks), lastDirection, pulled, clicked);
-      const towardsTarget = Math.sign(blocks[target].getBoundingClientRect().top);
-      if (towardsTarget !== 0 && towardsTarget !== moved) goTo(target);
-    },
-    { passive: true },
-  );
-
-  window.addEventListener("scrollend", () => {
-    const current = nearestBlock(blocks);
-    const direction = lastDirection;
-    const target = direction === 0 || movingOnOurOwn ? current : chooseSection(current, direction, pulled, clicked);
-    pulled = 0;
-    lastDirection = 0;
-    clicked = false;
-    lastY = window.scrollY;
-    movingOnOurOwn = false;
-    settled = current;
-    if (target !== current) goTo(target);
-  });
 }

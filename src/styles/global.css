@@ -1161,7 +1161,7 @@ a:focus-visible {
 /* Wide layout: list and map fill the screen, one section per scroll */
 
 @media (min-width: 900px) {
-  /* The browser moves one section per swipe or wheel step: snap-stop stops a fling skipping sections. */
+  /* One section per screen. Wheel and trackpad scrolling is handled in section-scroll.ts; this snapping covers keys, the scrollbar and links. */
   html {
     scroll-snap-type: y mandatory;
   }

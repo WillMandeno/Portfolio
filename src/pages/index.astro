@@ -198,7 +198,7 @@ const rowNumber = (item: Item) =>
       import { startPortfolioMap } from "../scripts/portfolio-map";
       import { startPhotoViewer } from "../scripts/photo-viewer";
       import { startScrollHint } from "../scripts/scroll-hint";
-      import { finishSmallSwipes } from "../scripts/section-scroll";
+      import { snapSections } from "../scripts/section-scroll";
       import { startSiteNav } from "../scripts/site-nav";
 
       const byId = <T extends HTMLElement>(id: string) => {
@@ -225,7 +225,7 @@ const rowNumber = (item: Item) =>
         previous: byId<HTMLButtonElement>("viewer-previous"),
         next: byId<HTMLButtonElement>("viewer-next"),
       });
-      finishSmallSwipes([...document.querySelectorAll<HTMLElement>(".snap-block")]);
+      snapSections([...document.querySelectorAll<HTMLElement>(".snap-block")]);
       startScrollHint([...document.querySelectorAll<HTMLElement>("body > header, body > main, body > footer")]);
       startSiteNav({
         nav: byId("site-nav"),
