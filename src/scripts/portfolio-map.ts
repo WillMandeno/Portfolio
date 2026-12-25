@@ -421,7 +421,10 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
 
   const useMapAccentOf = (section: string) => {
     if (frame.dataset.accent === section) return;
-    frame.dataset.accent = section;
+    // Set on the map's own parts too, not only inherited from the frame: in the phone sheet the
+    // frame is display: contents, and WebKit (Safari, in-app browsers) can then leave its
+    // children on the previous section's colours.
+    for (const part of [frame, canvas, callouts, reset]) part.dataset.accent = section;
     map.refreshPalette();
     detailPalette = readDetailPalette(canvas);
     for (const sceneId of readyScenes.keys()) scenesInOldColours.add(sceneId);
@@ -690,6 +693,8 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
     releaseBackButton();
     if (wideLayout.matches) return document.body.classList.remove("sheet-open", "sheet-closing");
     document.body.classList.add("sheet-closing");
+    // Catch up with whatever the reading line saw while the sheet covered the page.
+    followPage();
     Promise.allSettled(panel.getAnimations().map((animation) => animation.finished)).then(() => {
       if (document.body.classList.contains("sheet-closing")) document.body.classList.remove("sheet-open", "sheet-closing");
     });
@@ -772,12 +777,20 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
     layout();
   });
 
+  let readingSection: string | undefined;
+  const followPage = () => {
+    if (!readingSection) return;
+    document.body.dataset.accent = readingSection;
+    if (selected && selected.section !== readingSection) select(undefined);
+    useMapAccentOf(readingSection);
+  };
   followReadingLine(sections, (current) => {
     if (!current) return;
-    const section = current.dataset.section!;
-    document.body.dataset.accent = section;
-    if (selected && selected.section !== section) select(undefined);
-    useMapAccentOf(section);
+    readingSection = current.dataset.section!;
+    // The phone sheet covers the page, so the page can't be what's being read. Its opening can
+    // also resize the screen (an in-app browser's toolbar sliding in or out), which would
+    // otherwise close the item just tapped and recolour the map.
+    if (!isSheetShowing()) followPage();
   });
   window.addEventListener("load", downloadScenes, { once: true });
 }
