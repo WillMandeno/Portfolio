@@ -63,7 +63,7 @@ const rowNumber = (item: Item) =>
       </ul>
     </nav>
 
-    <header class="hero snap-block">
+    <header class="hero screen-block">
       <div class="hero-text">
         <h1>Will Mandeno</h1>
         <p class="lede">Software Engineering and Finance student at the University of Sydney.</p>
@@ -85,7 +85,7 @@ const rowNumber = (item: Item) =>
     <main class="portfolio">
       <div class="sections">
         {sections.map((section) => (
-          <section class="section-block snap-block" id={section.id} data-section={section.id} data-accent={section.id} aria-labelledby={`section-${section.id}`}>
+          <section class="section-block screen-block" id={section.id} data-section={section.id} data-accent={section.id} aria-labelledby={`section-${section.id}`}>
             <h2 id={`section-${section.id}`}>{section.title}</h2>
             <ul class="items">
               {items.filter((item) => item.section === section.id).map((item) => (
@@ -160,7 +160,7 @@ const rowNumber = (item: Item) =>
       </div>
     </main>
 
-    <footer class="contact snap-block" id="contact">
+    <footer class="contact screen-block" id="contact">
       <h2>Contact</h2>
       <ul class="links contact-links">
         <li class="contact-email">willmandeno@gmail.com</li>
@@ -198,7 +198,6 @@ const rowNumber = (item: Item) =>
       import { startPortfolioMap } from "../scripts/portfolio-map";
       import { startPhotoViewer } from "../scripts/photo-viewer";
       import { startScrollHint } from "../scripts/scroll-hint";
-      import { snapSections } from "../scripts/section-scroll";
       import { startSiteNav } from "../scripts/site-nav";
 
       const byId = <T extends HTMLElement>(id: string) => {
@@ -225,13 +224,13 @@ const rowNumber = (item: Item) =>
         previous: byId<HTMLButtonElement>("viewer-previous"),
         next: byId<HTMLButtonElement>("viewer-next"),
       });
-      snapSections([...document.querySelectorAll<HTMLElement>(".snap-block")]);
       startScrollHint([...document.querySelectorAll<HTMLElement>("body > header, body > main, body > footer")]);
       startSiteNav({
         nav: byId("site-nav"),
         toggle: byId<HTMLButtonElement>("nav-toggle"),
         links: [...document.querySelectorAll<HTMLAnchorElement>("#nav-links a")],
         scrollCue: byId<HTMLAnchorElement>("scroll-cue"),
+        screens: [...document.querySelectorAll<HTMLElement>(".screen-block")],
       });
       countItemOpens();
     </script>

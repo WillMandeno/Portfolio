@@ -1158,17 +1158,10 @@ a:focus-visible {
   margin-bottom: 0;
 }
 
-/* Wide layout: list and map fill the screen, one section per scroll */
+/* Wide layout: list and map fill the screen, and each section is at least a screen tall */
 
 @media (min-width: 900px) {
-  /* One section per screen. Wheel and trackpad scrolling is handled in section-scroll.ts; this snapping covers keys, the scrollbar and links. */
-  html {
-    scroll-snap-type: y mandatory;
-  }
-
-  .snap-block {
-    scroll-snap-align: start;
-    scroll-snap-stop: always;
+  .screen-block {
     min-height: 100svh;
   }
 

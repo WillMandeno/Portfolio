@@ -6,9 +6,17 @@ interface SiteNavElements {
   toggle: HTMLButtonElement;
   links: HTMLAnchorElement[];
   scrollCue: HTMLAnchorElement;
+  /** Every screen-tall block, in page order, for the page keys. */
+  screens: HTMLElement[];
 }
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const wideLayout = window.matchMedia("(min-width: 900px)");
+
+/** Whether a key press belongs to a control (typing, or Space pressing a button). */
+function isForControl(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || target.closest("a, button, input, textarea, select, summary") !== null);
+}
 
 function targetOf(link: HTMLAnchorElement): HTMLElement {
   const target = document.getElementById(link.hash.slice(1));
@@ -16,7 +24,7 @@ function targetOf(link: HTMLAnchorElement): HTMLElement {
   return target;
 }
 
-export function startSiteNav({ nav, toggle, links, scrollCue }: SiteNavElements): void {
+export function startSiteNav({ nav, toggle, links, scrollCue, screens }: SiteNavElements): void {
   const targets = links.map(targetOf);
 
   const setOpen = (open: boolean) => {
@@ -51,6 +59,24 @@ export function startSiteNav({ nav, toggle, links, scrollCue }: SiteNavElements)
   scrollCue.addEventListener("click", (event) => {
     event.preventDefault();
     jumpToSection(targetOf(scrollCue));
+  });
+
+  // On wide screens Space, Shift+Space, Page Down and Page Up glide to the next or previous
+  // screen's start instead of moving a screen's height and landing part-way through one.
+  document.addEventListener("keydown", (event) => {
+    if (!wideLayout.matches || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const space = event.key === " ";
+    const forward = event.key === "PageDown" || (space && !event.shiftKey);
+    const back = event.key === "PageUp" || (space && event.shiftKey);
+    if (!forward && !back) return;
+    if (isForControl(event.target) || document.querySelector("dialog[open]")) return;
+    const tops = screens.map((screen) => screen.getBoundingClientRect().top);
+    let next = -1;
+    if (forward) next = tops.findIndex((top) => top > 2);
+    else for (let i = tops.length - 1; i >= 0 && next === -1; i--) if (tops[i] < -2) next = i;
+    if (next === -1) return;
+    event.preventDefault();
+    jumpToSection(screens[next]);
   });
 
   toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
