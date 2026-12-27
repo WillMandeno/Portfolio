@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>com.willmandeno.where-am-i</string>
+  <key>CFBundleName</key>
+  <string>WhereAmI</string>
+  <key>CFBundleExecutable</key>
+  <string>WhereAmI</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSLocationUsageDescription</key>
+  <string>WhereAmI shows which city you are in on the globe on your portfolio site. Only the city is shared.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>WhereAmI shows which city you are in on the globe on your portfolio site. Only the city is shared.</string>
+</dict>
+</plist>

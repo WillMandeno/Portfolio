@@ -22,6 +22,9 @@ const CALLOUT_BESIDE_WIDTH = 210;
 const BESIDE_ANCHOR_FROM_TOP = 0.5;
 const REGION_CARD_TOP = EDGE * 3;
 const BUILDING_ANCHOR_FROM_TOP = 0.62;
+/** How long a route takes to draw itself, and a ripple to spread from the pin, on arrival. */
+const ARRIVAL_MS = 1300;
+const ROUTE_DRAW_SHARE = 0.75;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const wideLayout = window.matchMedia("(min-width: 900px)");
@@ -56,6 +59,8 @@ function tween(duration: number, step: (t: number) => void, done?: () => void): 
   frame = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(frame);
 }
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
@@ -238,6 +243,9 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
   let hover: Item | undefined;
   let cancelFlight = () => {};
   let inFlight = false;
+  /** The arrival animation playing for the selected item, from 0 to 1. */
+  let arrival: { item: Item; t: number } | undefined;
+  let stopArrival = () => {};
   let sceneSwitch: { sceneId: SceneId; fromPlace: PlaceId; fromGroup: string; fromAnchor: [number, number]; progress: number } | undefined;
   let stopSpin = () => {};
   let calloutItem: Item | undefined;
@@ -396,7 +404,16 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
     repaintScenesOutOfView(shot?.sceneId);
     drawnPlace = shot?.place;
     frame.classList.toggle("has-detail", Boolean(shot));
-    const scene: MapScene = { camera, route: selected?.route, focus: selected?.place, hover: inFlight ? undefined : hover?.place };
+    const arriving = arrival && arrival.item === selected ? arrival.t : undefined;
+    const routeDrawn = arriving !== undefined ? easeOut(Math.min(1, arriving / ROUTE_DRAW_SHARE)) : inFlight ? 0 : 1;
+    const scene: MapScene = {
+      camera,
+      route: selected?.route,
+      routeDrawn,
+      pulse: arriving,
+      focus: selected?.place,
+      hover: inFlight ? undefined : hover?.place,
+    };
     if (shot) {
       const moving = switchWithin(shot.sceneId, shot.place);
       const handover = moving && { from: moving.fromGroup, progress: moving.progress };
@@ -533,8 +550,26 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
     if (calloutItem) drawCallouts(calloutItem);
   };
 
+  /** Draws the item's route out from its start, and sends a ripple out from its pin. */
+  const playArrival = (item: Item) => {
+    stopArrival();
+    arrival = { item, t: 0 };
+    stopArrival = tween(
+      ARRIVAL_MS,
+      (t) => {
+        arrival = { item, t };
+        if (!inFlight) render();
+      },
+      () => {
+        arrival = undefined;
+        if (!inFlight) render();
+      },
+    );
+  };
+
   const arriveAt = (item: Item | undefined) => {
     if (!item) return;
+    playArrival(item);
     const detail = places[item.place].detail;
     if (detail) repaintScene(detail.scene);
     if (featureItem !== item) placeFeature(item);

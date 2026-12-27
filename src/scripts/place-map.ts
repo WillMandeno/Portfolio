@@ -89,6 +89,10 @@ function labelRunsIntoPin(pin: PlacedPin, pins: PlacedPin[], labelWidth: number)
 export interface MapScene {
   camera: Camera;
   route?: Route;
+  /** How much of the route is drawn, from its start: 0 to 1. */
+  routeDrawn?: number;
+  /** A ripple spreading out from the focused pin, from 0 to 1. */
+  pulse?: number;
   focus?: PlaceId;
   hover?: PlaceId;
   tilt?: Tilt;
@@ -254,7 +258,7 @@ export class PlaceMap {
       this.ctx.globalAlpha = 1 - detailMix;
       this.ctx.transform(tilt.a, tilt.b, tilt.c, tilt.d, tilt.e, tilt.f);
       this.drawLandDots(this.groundBounds(tilt));
-      if (scene.route) this.drawRoute(scene.route);
+      if (scene.route && (scene.routeDrawn ?? 1) > 0) this.drawRoute(scene.route, scene.routeDrawn ?? 1);
       this.ctx.restore();
       this.ctx.globalAlpha = 1 - detailMix;
       this.drawPins(scene, tilt);
@@ -326,9 +330,10 @@ export class PlaceMap {
     return this.dotLayer.createPattern(tile, "repeat")!;
   }
 
-  private drawRoute(route: Route): void {
+  private drawRoute(route: Route, drawn: number): void {
     const from = this.project(route.from);
-    const to = this.project(route.to);
+    const end = this.project(route.to);
+    const to = [from[0] + (end[0] - from[0]) * drawn, from[1] + (end[1] - from[1]) * drawn];
     const ctx = this.ctx;
     ctx.save();
     ctx.strokeStyle = this.palette.route;
@@ -338,6 +343,27 @@ export class PlaceMap {
     ctx.beginPath();
     ctx.moveTo(from[0], from[1]);
     ctx.lineTo(to[0], to[1]);
+    ctx.stroke();
+    if (drawn < 1) {
+      // The leading end of a route that is still drawing.
+      ctx.fillStyle = this.palette.route;
+      ctx.beginPath();
+      ctx.arc(to[0], to[1], 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** A ring spreading out from a pin and fading as it goes. */
+  private drawPulse(x: number, y: number, t: number, colour: string): void {
+    const ctx = this.ctx;
+    const spread = 1 - (1 - t) ** 3;
+    ctx.save();
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 1.5 * (1 - t) + 0.5;
+    ctx.globalAlpha *= 1 - t;
+    ctx.beginPath();
+    ctx.arc(x, y, 11 + spread * 34, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -369,6 +395,7 @@ export class PlaceMap {
         ctx.arc(x, y, isFocus ? 11 : 8, 0, Math.PI * 2);
         ctx.stroke();
       }
+      if (isFocus && scene.pulse !== undefined) this.drawPulse(x, y, scene.pulse, colour);
       if (!isFocus) this.drawLabel(pin, kept);
     }
   }
