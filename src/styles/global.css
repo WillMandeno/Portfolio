@@ -756,35 +756,48 @@ a:focus-visible {
   margin: 0;
   padding: 0;
   border: 0;
+  overflow: hidden;
   background: transparent;
   color: var(--text);
+  /* Swipes are handled in photo-viewer.ts */
+  touch-action: none;
 }
 
 .photo-viewer::backdrop {
-  background: rgb(5 7 11 / 0.88);
+  background: transparent;
 }
 
+.viewer-shade {
+  position: absolute;
+  inset: 0;
+  background: rgb(5 7 11 / 0.94);
+}
+
+/* The photo's box: arrows and the close button sit outside it, so they never move with the photo */
 .viewer-stage {
   position: absolute;
-  inset: 4rem 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
+  inset: 4rem 6rem;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
   pointer-events: none;
 }
 
 .viewer-image {
-  min-width: 0;
-  max-width: calc(100% - 9rem);
+  /* Sized in photo-viewer.ts from the photo's shape, so it never changes size as it loads */
+  max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   border-radius: 12px;
+  background: var(--panel);
   pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .viewer-button {
-  flex: none;
+  position: absolute;
   display: grid;
   place-items: center;
   width: 3rem;
@@ -795,7 +808,6 @@ a:focus-visible {
   border: 1px solid var(--faint);
   border-radius: 999px;
   cursor: pointer;
-  pointer-events: auto;
   transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
@@ -820,35 +832,40 @@ a:focus-visible {
   stroke-linejoin: round;
 }
 
+.viewer-nav {
+  top: calc(50% - 1.5rem);
+}
+
+#viewer-previous {
+  left: 1.5rem;
+}
+
+#viewer-next {
+  right: 1.5rem;
+}
+
 .viewer-close {
-  position: absolute;
   top: 1rem;
   right: 1rem;
 }
 
 @media (max-width: 899px) {
   .viewer-stage {
-    inset: 4.5rem 1rem 1.5rem;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-content: center;
-    gap: 1rem;
+    inset: 4.5rem 0.75rem 6.5rem;
   }
 
-  .viewer-image {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: center;
-    max-width: 100%;
-    max-height: calc(100svh - 10rem);
+  /* Arrows in a row below the photo, within thumb reach */
+  .viewer-nav {
+    top: auto;
+    bottom: 1.5rem;
   }
 
   #viewer-previous {
-    justify-self: end;
+    left: calc(50% - 3.75rem);
   }
 
   #viewer-next {
-    justify-self: start;
+    right: calc(50% - 3.75rem);
   }
 }
 
