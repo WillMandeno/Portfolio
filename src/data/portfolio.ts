@@ -22,7 +22,7 @@ export const places: Record<PlaceId, Place> = {
   stLeonards: { name: "St Leonards", coords: [151.194362, -33.8231], within: "sydney", detail: { scene: "stLeonards", group: "cAndI" } },
   aucklandCbd: { name: "Auckland CBD", coords: [174.767721, -36.847218], within: "auckland", detail: { scene: "aucklandCbd", group: "m2x" } },
   otahuhu: { name: "Ōtāhuhu", coords: [174.839791, -36.955836], within: "auckland", detail: { scene: "otahuhu", group: "kings" } },
-  huayTong: { name: "Huay Tong", coords: [98.98, 19.2] },
+  huayTong: { name: "Huay Tong, Thailand", coords: [98.98, 19.2] },
   tasman: { name: "Auckland & Sydney", coords: [163.25, -36.25], spans: ["sydney", "auckland"] },
   worldwide: { name: "Worldwide", coords: [97, 5], spans: [] },
 };

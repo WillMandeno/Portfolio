@@ -1,5 +1,7 @@
 import { detailScenes, items, places, viewForPlace, type Item, type ListEntry, type Photo, type PlaceId, type SceneId, type Stat } from "../data/portfolio";
 import { DetailScene, readDetailPalette, type DetailView } from "./detail-scene";
+import { createGlobe, type Globe } from "./globe";
+import type { GlobeDots } from "../lib/sphere-points";
 import { PlaceMap, cameraPath, type Camera, type CameraPath, type Extent, type LandShape, type MapScene, type Tilt } from "./place-map";
 import { followReadingLine } from "./reading-line";
 
@@ -40,6 +42,9 @@ export interface PortfolioMapElements {
   triggers: HTMLButtonElement[];
   sections: HTMLElement[];
   land: LandShape;
+  /** On phones, a small globe stands in for the flat map at places without 3D buildings. */
+  globe: HTMLCanvasElement;
+  globeDots: GlobeDots;
 }
 
 function tween(duration: number, step: (t: number) => void, done?: () => void): () => void {
@@ -235,7 +240,7 @@ function downloadScenes(): void {
   for (const download of Object.values(detailScenes)) download();
 }
 
-export function startPortfolioMap({ panel, frame, canvas, callouts, feature, reset, triggers, sections, land }: PortfolioMapElements): void {
+export function startPortfolioMap({ panel, frame, canvas, callouts, feature, reset, triggers, sections, land, globe: globeCanvas, globeDots }: PortfolioMapElements): void {
   const map = new PlaceMap(canvas, land);
   const itemsById = new Map(items.map((item) => [item.id, item]));
   let camera: Camera;
@@ -441,8 +446,9 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
     // Set on the map's own parts too, not only inherited from the frame: in the phone sheet the
     // frame is display: contents, and WebKit (Safari, in-app browsers) can then leave its
     // children on the previous section's colours.
-    for (const part of [frame, canvas, callouts, reset]) part.dataset.accent = section;
+    for (const part of [frame, canvas, callouts, reset, globeCanvas]) part.dataset.accent = section;
     map.refreshPalette();
+    miniGlobe?.refreshPalette();
     detailPalette = readDetailPalette(canvas);
     for (const sceneId of readyScenes.keys()) scenesInOldColours.add(sceneId);
     render();
@@ -758,10 +764,30 @@ export function startPortfolioMap({ panel, frame, canvas, callouts, feature, res
 
   const isFeatureClosing = () => feature.classList.contains("is-closing");
 
+  /**
+   * On a phone the map is a short strip, and close in on a place without 3D buildings it is just a
+   * field of dots. A small globe, turned to the place and labelled, says where it is instead.
+   */
+  let miniGlobe: Globe | undefined;
+  const showOnGlobe = (item: Item) => {
+    const place = places[item.place];
+    const usesGlobe = !place.detail;
+    // Left as it is while the sheet closes, so the strip doesn't swap as it slides away.
+    document.body.classList.toggle("sheet-globe", usesGlobe);
+    if (!usesGlobe || wideLayout.matches) return;
+    miniGlobe ??= createGlobe(globeCanvas, globeDots, { zoom: 1.3, tilt: 1 });
+    const pinned = place.spans ?? [item.place];
+    miniGlobe.show(
+      pinned.map((id) => ({ label: places[id].name.toUpperCase(), coords: places[id].coords })),
+      place.coords,
+    );
+  };
+
   const select = (item: Item | undefined) => {
     const previous = selected;
     selected = item?.id === selected?.id ? undefined : item;
     if (selected) useMapAccentOf(selected.section);
+    if (selected) showOnGlobe(selected);
     markSelection();
     updateSheet(previous);
     if (!selected || (wideLayout.matches && (isLongMove(previous, selected) || isFeatureClosing()))) closeFeature();

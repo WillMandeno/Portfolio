@@ -349,12 +349,35 @@ a:focus-visible {
   position: relative;
 }
 
-.contact-globe {
+.contact-globe,
+.place-globe {
   --globe-dot: #b4bccb;
   --globe-rim: rgb(139 147 163 / 0.16);
   --globe-glow: rgb(163 193 255 / 0.07);
   --globe-here: #68ddb8;
   --globe-label: #e8eaee;
+}
+
+/* In the phone sheet the globe's pins take the section's colour. */
+.place-globe {
+  --globe-here: var(--map-pin);
+  touch-action: none;
+}
+
+.map-frame .place-globe {
+  display: none;
+}
+
+.sheet-open.sheet-globe #place-map {
+  display: none;
+}
+
+.sheet-open.sheet-globe .map-frame .place-globe {
+  display: block;
+  width: 100%;
+}
+
+.contact-globe {
   align-self: center;
   width: min(100%, 22rem);
   margin-bottom: 0.5rem;
@@ -474,7 +497,23 @@ a:focus-visible {
   }
 
   .contact-detail {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
     color: var(--muted);
+  }
+
+  /* On phones the Email row copies the address, like the one on the first screen. */
+  .copy-row {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: clamp(1.1rem, 1.35vw, 1.5rem);
+    color: var(--text);
+  }
+
+  .copy-row .copy-status {
+    margin-right: -0.3rem;
   }
 }
 
